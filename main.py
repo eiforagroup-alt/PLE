@@ -7,337 +7,193 @@ import requests
 import streamlit as st
 from google import genai
 
-st.set_page_config(
-    page_title="CommerceOS — Business Operating System",
-    page_icon="💠",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
+st.set_page_config(page_title="CommerceOS", page_icon="💠", layout="wide")
 
-if "theme_mode" not in st.session_state:
-  st.session_state.theme_mode = "Light"
-if "business_profile" not in st.session_state:
-  st.session_state.business_profile = {
-      "name": "",
-      "niche": "",
-      "channels": ["Shopify", "Amazon"],
-      "audience": "",
-  }
-if "products_df" not in st.session_state:
-  st.session_state.products_df = pd.DataFrame(
-      columns=[
-          "SKU",
-          "Product",
-          "Channel",
-          "Price",
-          "Cost",
-          "Stock",
-          "Reorder_At",
-      ]
-  )
-if "orders_df" not in st.session_state:
-  st.session_state.orders_df = pd.DataFrame(
-      columns=[
-          "Date",
-          "Order_ID",
-          "Channel",
-          "Product",
-          "Qty",
-          "Revenue",
-          "Status",
-      ]
-  )
-if "expenses_df" not in st.session_state:
-  st.session_state.expenses_df = pd.DataFrame(
-      columns=["Date", "Category", "SKU_Ref", "Amount", "Notes"]
-  )
-if "gallery_items" not in st.session_state:
-  st.session_state.gallery_items = []
+# --- STATE ---
+defaults = {
+    "theme": "Light",
+    "profile": {"name": "", "niche": "", "channels": ["Shopify", "Amazon"], "audience": ""},
+    "products": pd.DataFrame(columns=["SKU", "Product", "Channel", "Price", "Cost", "Stock", "Reorder"]),
+    "orders": pd.DataFrame(columns=["Date", "Order_ID", "Channel", "Product", "Qty", "Revenue", "Status"]),
+    "expenses": pd.DataFrame(columns=["Date", "Category", "SKU", "Amount", "Notes"]),
+    "gallery": [],
+}
+for k, v in defaults.items():
+  if k not in st.session_state:
+    st.session_state[k] = v
 
 
-def apply_theme(mode: str):
-  if mode == "Light":
-    bg = "#f6f7f9"
-    card_bg = "#ffffff"
-    text = "#111827"
-    subtext = "#4b5563"
-    border = "#e5e7eb"
-    accent = "#047857"
-    input_bg = "#ffffff"
-  elif mode == "Dark":
-    bg = "#0b0f19"
-    card_bg = "#131a2a"
-    text = "#f9fafb"
-    subtext = "#9ca3af"
-    border = "#1f2937"
-    accent = "#10b981"
-    input_bg = "#111827"
+# --- THEME ---
+def set_theme(mode):
+  if mode == "Dark":
+    bg, card, txt, sub, brd, acc = "#0b0f19", "#131a2a", "#f9fafb", "#9ca3af", "#1f2937", "#10b981"
   else:
-    st.markdown(
-        """
-        <style>
-        @media (prefers-color-scheme: light) {
-            .stApp, .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4 { color: #111827 !important; }
-            .stApp { background-color: #f6f7f9 !important; }
-            .tool-card, div[data-testid="stMetric"] { background: #ffffff !important; border: 1px solid #e5e7eb !important; }
-        }
-        @media (prefers-color-scheme: dark) {
-            .stApp, .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4 { color: #f9fafb !important; }
-            .stApp { background-color: #0b0f19 !important; }
-            .tool-card, div[data-testid="stMetric"] { background: #131a2a !important; border: 1px solid #1f2937 !important; }
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
-    return
-
+    bg, card, txt, sub, brd, acc = "#f6f7f9", "#ffffff", "#111827", "#4b5563", "#e5e7eb", "#047857"
   st.markdown(
-      f"""
-      <style>
-      .stApp {{
-          background-color: {bg} !important;
-          color: {text} !important;
-      }}
-      .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4,
-      div[data-testid="stMarkdownContainer"] p,
-      div[data-testid="stWidgetLabel"] p {{
-          color: {text} !important;
-      }}
-      section[data-testid="stSidebar"] {{
-          background-color: {card_bg} !important;
-          border-right: 1px solid {border};
-      }}
-      section[data-testid="stSidebar"] p, section[data-testid="stSidebar"] label,
-      section[data-testid="stSidebar"] h2, section[data-testid="stSidebar"] span {{
-          color: {text} !important;
-      }}
-      .tool-card {{
-          background: {card_bg};
-          border: 1px solid {border};
-          border-radius: 12px;
-          padding: 16px 18px;
-          margin-bottom: 12px;
-          box-shadow: 0 1px 3px rgba(0,0,0,0.06);
-      }}
-      .tool-title {{
-          font-size: 1.02rem;
-          font-weight: 700;
-          color: {text};
-          margin-bottom: 4px;
-      }}
-      .tool-desc {{
-          font-size: 0.85rem;
-          color: {subtext};
-          margin: 0;
-      }}
-      .section-head {{
-          font-size: 1.25rem;
-          font-weight: 800;
-          color: {text};
-          margin-top: 14px;
-          margin-bottom: 2px;
-      }}
-      .section-sub {{
-          font-size: 0.88rem;
-          color: {subtext};
-          margin-bottom: 14px;
-      }}
-      div[data-testid="stMetric"] {{
-          background: {card_bg} !important;
-          border: 1px solid {border} !important;
-          border-radius: 12px !important;
-          padding: 14px 16px !important;
-      }}
-      div[data-testid="stMetricValue"] > div {{
-          color: {accent} !important;
-          font-weight: 800 !important;
-      }}
-      div[data-testid="stMetricLabel"] p {{
-          color: {subtext} !important;
-          font-weight: 600 !important;
-      }}
-      .stButton > button {{
-          background-color: {accent} !important;
-          color: #ffffff !important;
-          font-weight: 600 !important;
-          border-radius: 8px !important;
-          border: none !important;
-      }}
-      .stButton > button p {{
-          color: #ffffff !important;
-      }}
-      input, textarea {{
-          background-color: {input_bg} !important;
-          color: {text} !important;
-      }}
-      </style>
-      """,
+      f"""<style>
+      .stApp {{ background:{bg} !important; color:{txt} !important; }}
+      .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4 {{ color:{txt} !important; }}
+      section[data-testid="stSidebar"] {{ background:{card} !important; border-right:1px solid {brd}; }}
+      .card {{ background:{card}; border:1px solid {brd}; border-radius:12px; padding:15px; margin-bottom:10px; }}
+      .card-t {{ font-weight:700; font-size:1rem; color:{txt}; }}
+      .card-d {{ font-size:0.84rem; color:{sub}; margin-top:3px; }}
+      div[data-testid="stMetric"] {{ background:{card} !important; border:1px solid {brd} !important; border-radius:12px; padding:12px; }}
+      div[data-testid="stMetricValue"] > div {{ color:{acc} !important; font-weight:800 !important; }}
+      .stButton > button {{ background:{acc} !important; color:#fff !important; font-weight:600; border-radius:8px; border:none; }}
+      .stButton > button p {{ color:#fff !important; }}
+      </style>""",
       unsafe_allow_html=True,
   )
 
 
-def clean_product_url(url: str) -> str:
-  url = url.strip().rstrip("\\/")
-  asin_match = re.search(r"/(?:dp|gp/aw/d|gp/product)/([A-Z0-9]{10})", url)
-  if "amazon." in url and asin_match:
-    return f"https://amazon.com{asin_match.group(1)}"
-  return url
+def card(icon, title, desc):
+  st.markdown(f'<div class="card"><div class="card-t">{icon} {title}</div><div class="card-d">{desc}</div></div>', unsafe_allow_html=True)
 
 
-def fetch_page_text(url: str) -> str:
-  if not url:
-    return ""
-  try:
-    r = requests.get(
-        f"https://jina.ai{url}",
-        headers={"User-Agent": "Mozilla/5.0"},
-        timeout=18,
-    )
-    if (
-        r.status_code == 200
-        and len(r.text) > 500
-        and "Robot Check" not in r.text
-    ):
-      return r.text[:14000]
-  except Exception:
-    pass
-  return ""
-
-
-def ask_gemini(api_key: str, prompt: str, json_mode: bool = False) -> str:
-  client = genai.Client(api_key=api_key)
-  models_to_try = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]
-  config = {"response_mime_type": "application/json"} if json_mode else None
-  last_error = ""
-  for model_name in models_to_try:
+def ask_ai(key, prompt, as_json=False):
+  client = genai.Client(api_key=key)
+  cfg = {"response_mime_type": "application/json"} if as_json else None
+  for m in ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]:
     for _ in range(2):
       try:
-        res = client.models.generate_content(
-            model=model_name, contents=prompt, config=config
-        )
-        return res.text
+        return client.models.generate_content(model=m, contents=prompt, config=cfg).text
       except Exception as e:
-        last_error = str(e)
-        if "503" in last_error or "429" in last_error:
+        if "503" in str(e) or "429" in str(e):
           time.sleep(1.5)
           continue
         raise e
-  raise RuntimeError(f"AI servers temporarily busy—retry in 10s. ({last_error})")
+  raise RuntimeError("AI servers busy—retry in 10s.")
 
 
-def render_tool_card(icon: str, title: str, desc: str):
-  st.markdown(
-      f"""
-      <div class="tool-card">
-          <div class="tool-title">{icon} {title}</div>
-          <p class="tool-desc">{desc}</p>
-      </div>
-      """,
-      unsafe_allow_html=True,
-  )
+def fetch_url(url):
+  url = url.strip().rstrip("\\/")
+  m = re.search(r"/(?:dp|gp/aw/d|gp/product)/([A-Z0-9]{10})", url)
+  if "amazon." in url and m:
+    url = f"https://amazon.com{m.group(1)}"
+  try:
+    r = requests.get(f"https://jina.ai{url}", headers={"User-Agent": "Mozilla/5.0"}, timeout=18)
+    if r.status_code == 200 and len(r.text) > 500 and "Robot Check" not in r.text:
+      return url, r.text[:14000]
+  except Exception:
+    pass
+  return url, ""
 
 
+# --- SIDEBAR ---
 with st.sidebar:
   st.markdown("## 💠 CommerceOS")
-  st.caption("AI E-Commerce Operating System • v4.0")
+  st.session_state.theme = st.selectbox("🎨 Appearance", ["Light", "Dark"], index=["Light", "Dark"].index(st.session_state.theme))
+  set_theme(st.session_state.theme)
+  api_key = st.text_input("🔑 Google AI Studio Key", type="password").strip()
+  st.success("AI Armed") if api_key else st.info("Paste Gemini key above")
+  with st.expander("🏢 Business Profile"):
+    bp = st.session_state.profile
+    bp["name"] = st.text_input("Brand Name", bp["name"])
+    bp["niche"] = st.text_input("Niche", bp["niche"])
+    bp["audience"] = st.text_input("Target Buyer", bp["audience"])
+    bp["channels"] = st.multiselect("Channels", ["Shopify", "Amazon", "Etsy", "eBay", "WooCommerce", "Social"], bp["channels"])
+  with st.expander("🔌 Integrations"):
+    st.caption("🟢 Live: Gemini AI, Photo Gallery, CSV Ledger")
+    st.caption("🟡 Next: Supabase Auth & Cloud DB")
+    st.caption("⚪ Planned: Shopify, Amazon, Etsy & eBay APIs")
 
-  st.session_state.theme_mode = st.selectbox(
-      "🎨 Theme Appearance",
-      ["Light", "Dark", "System"],
-      index=["Light", "Dark", "System"].index(st.session_state.theme_mode),
-  )
-  apply_theme(st.session_state.theme_mode)
+st.markdown(f"### 💠 {st.session_state.profile['name'] or 'CommerceOS Workspace'}")
+tabs = st.tabs(["🏠 Home & Gallery", "🚀 Business Studio", "🔍 Product Spy & RFQ", "🎬 AI Video & Ads", "📦 Operations", "💰 Finance", "📑 Docs & Advisor"])
 
-  api_key = st.text_input(
-      "🔑 Google AI Studio Key", type="password", placeholder="Paste key..."
-  ).strip()
-  if api_key:
-    st.success("AI Engine Connected")
-  else:
-    st.info("Paste free Gemini key to enable AI tools")
+# --- TAB 0: HOME ---
+with tabs[0]:
+  ords, exps, prods = st.session_state.orders, st.session_state.expenses, st.session_state.products
+  rev = float(ords["Revenue"].sum()) if not ords.empty else 0.0
+  exp = float(exps["Amount"].sum()) if not exps.empty else 0.0
+  pend = int((ords["Status"] == "Pending").sum()) if not ords.empty else 0
+  stk = int(prods["Stock"].sum()) if not prods.empty else 0
+  c1, c2, c3, c4, c5 = st.columns(5)
+  c1.metric("Total Revenue", f"${rev:,.2f}")
+  c2.metric("Total Expenses", f"${exp:,.2f}")
+  c3.metric("Net Profit", f"${rev - exp:,.2f}")
+  c4.metric("Pending Orders", f"{pend}")
+  c5.metric("Inventory Units", f"{stk:,}")
+
+  st.markdown("#### Run your business")
+  g1, g2, g3 = st.columns(3)
+  with g1:
+    card("🏭", "Supplier Finder & RFQ", "Generate factory quotes & MOQ inquiries.")
+    card("📊", "Product Profit Engine", "Calculate unit economics & batch capital.")
+  with g2:
+    card("🔍", "Product Research & Spy", "Extract competitor pricing, flaws & margins.")
+    card("💰", "Track Expenses & Ledger", "Manage store costs & export CSV reports.")
+  with g3:
+    card("✨", "Listing Optimizer", "SEO titles, 5 bullets & marketplace copy.")
+    card("📑", "Contract & Doc Builder", "Supplier agreements, POs, invoices & policies.")
+
+  st.markdown("#### AI Studio")
+  s1, s2, s3 = st.columns(3)
+  with s1:
+    card("🎬", "AI Video Prompts", "Generate scene prompts for Kling, CapCut & Veo.")
+  with s2:
+    card("📱", "UGC Ads & Hooks", "Scroll-stopping TikTok & Reels scripts.")
+  with s3:
+    card("🖼️", "Studio Mockup Prompts", "Place products in studio & lifestyle scenes.")
 
   st.divider()
-  with st.expander("🏢 Business Profile", expanded=False):
-    bp = st.session_state.business_profile
-    bp["name"] = st.text_input("Brand Name", value=bp["name"])
-    bp["niche"] = st.text_input("Niche / Category", value=bp["niche"])
-    bp["audience"] = st.text_input("Target Buyer", value=bp["audience"])
-    bp["channels"] = st.multiselect(
-        "Sales Channels",
-        [
-            "Shopify",
-            "Amazon",
-            "Etsy",
-            "eBay",
-            "WooCommerce",
-            "Independent Site",
-            "Social Media",
-        ],
-        default=bp["channels"],
-    )
+  st.markdown("#### Product photo gallery")
+  u1, u2 = st.columns([1, 2])
+  with u1:
+    files = st.file_uploader("Upload Product Photos", type=["png", "jpg", "jpeg", "webp"], accept_multiple_files=True)
+    if files:
+      for f in files:
+        if not any(x["name"] == f.name for x in st.session_state.gallery):
+          st.session_state.gallery.append({"name": f.name, "bytes": f.getvalue()})
+  with u2:
+    if st.session_state.gallery:
+      cols = st.columns(3)
+      for i, item in enumerate(st.session_state.gallery):
+        cols[i % 3].image(item["bytes"], caption=item["name"], use_container_width=True)
+    else:
+      st.info("Upload product shots on the left to build your visual library.")
 
-  with st.expander("🔌 Platform Connections", expanded=False):
-    st.caption("🟢 **Live:** Gemini AI Engine, Asset Gallery, CSV Ledger")
-    st.caption("🟡 **Next:** Supabase User Auth & Cloud Database")
-    st.caption("⚪ **Planned:** Shopify, Amazon, Etsy, eBay & WooCommerce APIs")
+# --- TAB 1: BUSINESS STUDIO ---
+with tabs[1]:
+  c1, c2 = st.columns(2)
+  bniche = c1.text_input("Niche / Category", placeholder="e.g., Ergonomic desk gear")
+  bcap = c1.selectbox("Capital", ["$0-$500 (Digital/Pre-Sell)", "$500-$2,500 (Lean Private Label)", "$2,500+ (Full Brand)"])
+  bch = c2.multiselect("Platforms", ["Shopify", "Amazon", "Etsy", "eBay", "WooCommerce", "TikTok Shop"], default=["Shopify", "Amazon"])
+  bout = c2.selectbox("Output", ["Brand Names + Hex Palette", "1-Page Business Plan", "Launch Checklist"])
+  if st.button("⚡ Generate Blueprint", use_container_width=True) and api_key and bniche:
+    with st.spinner("Building..."):
+      st.markdown(ask_ai(api_key, f"Create a concise {bout} for Niche: {bniche} | Capital: {bcap} | Channels: {bch}. Tight bullets & numbers only."))
 
-brand_header = (
-    st.session_state.business_profile["name"] or "CommerceOS Workspace"
-)
-st.markdown(f"### 💠 {brand_header}")
-
-nav = st.tabs([
-    "🏠 Home & Gallery",
-    "🚀 Business Studio",
-    "🔍 Product Spy & Listing",
-    "🎬 AI Video & Ad Studio",
-    "📦 Operations & Orders",
-    "💰 Finance & Profit",
-    "📑 Docs & AI Advisor",
-])
-
-with nav[0]:
-  orders = st.session_state.orders_df
-  expenses = st.session_state.expenses_df
-  products = st.session_state.products_df
-
-  total_rev = float(orders["Revenue"].sum()) if not orders.empty else 0.0
-  total_exp = float(expenses["Amount"].sum()) if not expenses.empty else 0.0
-  net_profit = total_rev - total_exp
-  pending_cnt = (
-      int((orders["Status"] == "Pending").sum()) if not orders.empty else 0
-  )
-  total_stock = int(products["Stock"].sum()) if not products.empty else 0
-
-  k1, k2, k3, k4, k5 = st.columns(5)
-  k1.metric("Total Revenue", f"${total_rev:,.2f}")
-  k2.metric("Total Expenses", f"${total_exp:,.2f}")
-  k3.metric("Net Profit", f"${net_profit:,.2f}")
-  k4.metric("Pending Orders", f"{pending_cnt}")
-  k5.metric("Inventory Units", f"{total_stock:,}")
-
-  st.markdown(
-      '<div class="section-head">Run your business</div>',
-      unsafe_allow_html=True,
-  )
-  st.markdown(
-      '<div class="section-sub">Research, validate, launch, and track every'
-      " corner of your brand.</div>",
-      unsafe_allow_html=True,
-  )
-
-  r1c1, r1c2, r1c3 = st.columns(3)
-  with r1c1:
-    render_tool_card(
-        "🏭",
-        "Supplier Finder & RFQ",
-        "Generate factory quotes & MOQ inquiries for Alibaba.",
-    )
-  with r1c2:
-    render_tool_card(
-        "🔍",
-        "Product Research & Spy",
-        "Extract competitor pricing, flaws, and margin potential.",
-    )
-  with r1c3:
+# --- TAB 2: PRODUCT SPY, LISTING & RFQ ---
+with tabs[2]:
+  sub1, sub2, sub3 = st.tabs(["🔍 Competitor Spy", "✨ Listing Optimizer", "🏭 Supplier RFQ"])
+  with sub1:
+    a, b = st.columns([2, 1])
+    url_in = a.text_input("Product URL (Amazon, Shopify, Etsy, eBay, AliExpress)")
+    daily_in = b.number_input("Est. Daily Units", 1, 1000, 12)
+    notes_in = st.text_area("Product Title, Price & Reviews (Paste here if site blocks auto-read)", height=85)
+    if st.button("⚡ Run Numbers Analysis", use_container_width=True) and api_key:
+      clean_u, scraped = fetch_url(url_in)
+      if not scraped and not notes_in.strip():
+        st.error("🚫 Site blocked auto-reading. Paste the product title & price in the box above so AI uses real data.")
+      else:
+        with st.spinner("Analyzing..."):
+          p_txt = f'Analyze ONLY provided data (never guess). Return JSON: {{"name":"short name","price":29.99,"cogs":4.5,"score":8,"flaws":["f1","f2","f3"],"upgrades":["u1","u2","u3"],"verdict":"12-word max summary"}} Data: {clean_u} {scraped} {notes_in}'
+          d = json.loads(ask_ai(api_key, p_txt, as_json=True))
+          pr, co = float(d.get("price", 25)), float(d.get("cogs", 4))
+          net = pr - co - 1.5 - (pr * 0.3)
+          m1, m2, m3, m4 = st.columns(4)
+          m1.metric("Retail Price", f"${pr:,.2f}")
+          m2.metric("Est. Monthly Rev", f"${pr * daily_in * 30:,.0f}")
+          m3.metric("Est. Net Margin", f"{(net/pr*100) if pr else 0:.1f}%", f"${net:,.2f}/unit")
+          m4.metric("Opportunity Score", f"{d.get('score', 7)}/10")
+          ca, cb = st.columns(2)
+          ca.markdown("**❌ Buyer Flaws**\n" + "\n".join(f"- {x}" for x in d.get("flaws", [])))
+          cb.markdown("**✅ Upgrades**\n" + "\n".join(f"- {x}" for x in d.get("upgrades", [])))
+          st.info(f"**Verdict:** {d.get('verdict', '')}")
+  with sub2:
+    lp = st.text_input("Product Name & Key Features")
+    st_plat = st.selectbox("Storefront", ["Shopify / WooCommerce", "Amazon", "Etsy", "eBay"])
+    if st.button("✨ Generate Listing & Photo Prompts", use_container_width=True) and api_key and lp:
+      st.markdown(ask_ai(api_key, f"Write {st_plat} listing for {lp}: 1) SEO Title, 2) 5 short bullets, 3) 60-word description, 4) 3 AI product photo prompts."))
+  with sub3:
+    x1, x2, x3 = st.columns(3)
