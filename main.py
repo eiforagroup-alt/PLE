@@ -9,21 +9,20 @@ from google import genai
 
 # --- PAGE CONFIG ---
 st.set_page_config(
-    page_title="CommerceOS — AI Business Operating System",
+    page_title="CommerceOS — Business Operating System",
     page_icon="💠",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-# --- SESSION STATE INITIALIZATION (NO FAKE HARDCODED METRICS) ---
+# --- SESSION STATE (REAL LEDGER DATA ONLY) ---
 if "theme_mode" not in st.session_state:
-  st.session_state.theme_mode = "Dark"
+  st.session_state.theme_mode = "Light"
 if "business_profile" not in st.session_state:
   st.session_state.business_profile = {
       "name": "",
       "niche": "",
       "channels": ["Shopify", "Amazon"],
-      "currency": "USD",
       "audience": "",
   }
 if "products_df" not in st.session_state:
@@ -38,35 +37,49 @@ if "expenses_df" not in st.session_state:
   st.session_state.expenses_df = pd.DataFrame(
       columns=["Date", "Category", "SKU_Ref", "Amount", "Notes"]
   )
+if "gallery_items" not in st.session_state:
+  st.session_state.gallery_items = []
 
 
-# --- THEME ENGINE (LIGHT / DARK / SYSTEM) ---
+# --- HIGH-CONTRAST THEME ENGINE ---
 def apply_theme(mode: str):
   if mode == "Light":
-    bg = "#f8fafc"
+    bg = "#f6f7f9"
     card_bg = "#ffffff"
-    text = "#0f172a"
-    subtext = "#475569"
-    border = "#e2e8f0"
-    accent = "#2563eb"
+    text = "#111827"
+    subtext = "#4b5563"
+    border = "#e5e7eb"
+    accent = "#047857"
+    input_bg = "#ffffff"
   elif mode == "Dark":
-    bg = "#090d16"
-    card_bg = "#111827"
-    text = "#f8fafc"
-    subtext = "#94a3b8"
-    border = "#1e293b"
-    accent = "#38bdf8"
+    bg = "#0b0f19"
+    card_bg = "#131a2a"
+    text = "#f9fafb"
+    subtext = "#9ca3af"
+    border = "#1f2937"
+    accent = "#10b981"
+    input_bg = "#111827"
   else:
     st.markdown(
         """
         <style>
         @media (prefers-color-scheme: light) {
-            .stApp { background-color: #f8fafc; color: #0f172a; }
-            div[data-testid="stMetric"] { background: #ffffff; border: 1px solid #e2e8f0; }
+            .stApp, .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp span {
+                color: #111827 !important;
+            }
+            .stApp { background-color: #f6f7f9 !important; }
+            .tool-card, div[data-testid="stMetric"] {
+                background: #ffffff !important; border: 1px solid #e5e7eb !important;
+            }
         }
         @media (prefers-color-scheme: dark) {
-            .stApp { background-color: #090d16; color: #f8fafc; }
-            div[data-testid="stMetric"] { background: #111827; border: 1px solid #1e293b; }
+            .stApp, .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp span {
+                color: #f9fafb !important;
+            }
+            .stApp { background-color: #0b0f19 !important; }
+            .tool-card, div[data-testid="stMetric"] {
+                background: #131a2a !important; border: 1px solid #1f2937 !important;
+            }
         }
         </style>
         """,
@@ -77,29 +90,81 @@ def apply_theme(mode: str):
   st.markdown(
       f"""
       <style>
-      .stApp {{ background-color: {bg}; color: {text}; }}
-      .os-banner {{
-          background: {card_bg};
-          border: 1px solid {border};
-          border-left: 5px solid {accent};
-          border-radius: 12px;
-          padding: 18px 22px;
-          margin-bottom: 18px;
+      .stApp {{
+          background-color: {bg} !important;
+          color: {text} !important;
       }}
-      .os-title {{ font-size: 1.65rem; font-weight: 800; color: {text}; margin: 0; }}
-      .os-sub {{ font-size: 0.9rem; color: {subtext}; margin-top: 4px; }}
-      div[data-testid="stMetric"] {{
+      .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4,
+      div[data-testid="stMarkdownContainer"] p,
+      div[data-testid="stWidgetLabel"] p {{
+          color: {text} !important;
+      }}
+      section[data-testid="stSidebar"] {{
+          background-color: {card_bg} !important;
+          border-right: 1px solid {border};
+      }}
+      section[data-testid="stSidebar"] p, section[data-testid="stSidebar"] label,
+      section[data-testid="stSidebar"] h2, section[data-testid="stSidebar"] span {{
+          color: {text} !important;
+      }}
+      .tool-card {{
           background: {card_bg};
           border: 1px solid {border};
           border-radius: 12px;
-          padding: 14px 16px;
+          padding: 16px 18px;
+          margin-bottom: 12px;
+          box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+      }}
+      .tool-title {{
+          font-size: 1.02rem;
+          font-weight: 700;
+          color: {text};
+          margin-bottom: 4px;
+      }}
+      .tool-desc {{
+          font-size: 0.85rem;
+          color: {subtext};
+          margin: 0;
+      }}
+      .section-head {{
+          font-size: 1.25rem;
+          font-weight: 800;
+          color: {text};
+          margin-top: 14px;
+          margin-bottom: 2px;
+      }}
+      .section-sub {{
+          font-size: 0.88rem;
+          color: {subtext};
+          margin-bottom: 14px;
+      }}
+      div[data-testid="stMetric"] {{
+          background: {card_bg} !important;
+          border: 1px solid {border} !important;
+          border-radius: 12px !important;
+          padding: 14px 16px !important;
+      }}
+      div[data-testid="stMetricValue"] > div {{
+          color: {accent} !important;
+          font-weight: 800 !important;
+      }}
+      div[data-testid="stMetricLabel"] p {{
+          color: {subtext} !important;
+          font-weight: 600 !important;
       }}
       .stButton > button {{
-          background: {accent};
-          color: #ffffff;
-          font-weight: 600;
-          border-radius: 8px;
-          border: none;
+          background-color: {accent} !important;
+          color: #ffffff !important;
+          font-weight: 600 !important;
+          border-radius: 8px !important;
+          border: none !important;
+      }}
+      .stButton > button p {{
+          color: #ffffff !important;
+      }}
+      input, textarea {{
+          background-color: {input_bg} !important;
+          color: {text} !important;
       }}
       </style>
       """,
@@ -153,15 +218,27 @@ def ask_gemini(api_key: str, prompt: str, json_mode: bool = False) -> str:
   raise RuntimeError(f"AI servers temporarily busy—retry in 10s. ({last_error})")
 
 
-# --- SIDEBAR: APPEARANCE, API KEY & BUSINESS PROFILE ---
+def render_tool_card(icon: str, title: str, desc: str):
+  st.markdown(
+      f"""
+      <div class="tool-card">
+          <div class="tool-title">{icon} {title}</div>
+          <p class="tool-desc">{desc}</p>
+      </div>
+      """,
+      unsafe_allow_html=True,
+  )
+
+
+# --- SIDEBAR ---
 with st.sidebar:
   st.markdown("## 💠 CommerceOS")
-  st.caption("AI Business Operating System • v3.0")
+  st.caption("AI E-Commerce Operating System • v4.0")
 
   st.session_state.theme_mode = st.selectbox(
-      "🎨 Appearance",
-      ["Dark", "Light", "System"],
-      index=["Dark", "Light", "System"].index(st.session_state.theme_mode),
+      "🎨 Theme Appearance",
+      ["Light", "Dark", "System"],
+      index=["Light", "Dark", "System"].index(st.session_state.theme_mode),
   )
   apply_theme(st.session_state.theme_mode)
 
@@ -171,61 +248,41 @@ with st.sidebar:
   if api_key:
     st.success("AI Engine Connected")
   else:
-    st.info("Add free Gemini key to enable AI modules")
+    st.info("Paste free Gemini key to enable AI tools")
 
   st.divider()
-  with st.expander("🏢 Business Profile (Context)", expanded=False):
+  with st.expander("🏢 Business Profile", expanded=False):
     bp = st.session_state.business_profile
-    bp["name"] = st.text_input("Brand / Company Name", value=bp["name"])
+    bp["name"] = st.text_input("Brand Name", value=bp["name"])
     bp["niche"] = st.text_input("Niche / Category", value=bp["niche"])
-    bp["audience"] = st.text_input("Target Customer", value=bp["audience"])
+    bp["audience"] = st.text_input("Target Buyer", value=bp["audience"])
     bp["channels"] = st.multiselect(
-        "Active Sales Channels",
-        [
-            "Shopify",
-            "Amazon",
-            "Etsy",
-            "eBay",
-            "WooCommerce",
-            "Independent Site",
-            "Social Media",
-        ],
+        "Sales Channels",
+        ["Shopify", "Amazon", "Etsy", "eBay", "WooCommerce", "Independent Site", "Social Media"],
         default=bp["channels"],
     )
 
-  with st.expander("🔌 Platform Integrations Status", expanded=False):
-    st.caption("🟢 **Active:** Gemini AI, CSV Data Import/Export")
-    st.caption("🟡 **Phase 2 Roadmap:** Supabase Multi-User Auth & DB")
-    st.caption(
-        "⚪ **Phase 4 Roadmap:** Shopify, Amazon, Etsy, eBay, WooCommerce Live"
-        " APIs (Requires OAuth & Seller Dev Keys)"
-    )
+  with st.expander("🔌 Platform Connections", expanded=False):
+    st.caption("🟢 **Live:** Gemini AI Engine, Asset Gallery, CSV Ledger")
+    st.caption("🟡 **Next:** Supabase User Auth & Cloud Database")
+    st.caption("⚪ **Planned:** Shopify, Amazon, Etsy, eBay & WooCommerce APIs")
 
-# --- HEADER ---
-brand_label = st.session_state.business_profile["name"] or "Your Business"
-st.markdown(
-    f"""
-    <div class="os-banner">
-        <div class="os-title">💠 {brand_label} — Command Centre</div>
-        <div class="os-sub">Multi-Channel Operations • AI Creation Studios • Transparent Financial Ledger</div>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+# --- TOP NAVIGATION ---
+brand_header = st.session_state.business_profile["name"] or "CommerceOS Workspace"
+st.markdown(f"### 💠 {brand_header}")
 
-# --- MAIN NAVIGATION ---
 nav = st.tabs([
-    "📊 Command Centre",
-    "🚀 Business Creation",
-    "📦 Product & Spy Studio",
-    "🎬 Marketing & Ads",
-    "⚙️ E-Com Operations",
-    "💰 Finance & Accounting",
-    "📑 Admin Docs & AI Advisor",
+    "🏠 Home & Gallery",
+    "🚀 Business Studio",
+    "🔍 Product Spy & Listing",
+    "🎬 AI Video & Ad Studio",
+    "📦 Operations & Orders",
+    "💰 Finance & Profit",
+    "📑 Docs & AI Advisor",
 ])
 
 # ==========================================
-# 1. MAIN DASHBOARD — BUSINESS COMMAND CENTRE
+# TAB 0: HOME COMMAND CENTRE & PHOTO GALLERY
 # ==========================================
 with nav[0]:
   orders = st.session_state.orders_df
@@ -236,83 +293,19 @@ with nav[0]:
   total_exp = float(expenses["Amount"].sum()) if not expenses.empty else 0.0
   net_profit = total_rev - total_exp
   pending_cnt = int((orders["Status"] == "Pending").sum()) if not orders.empty else 0
-  completed_cnt = int((orders["Status"] == "Completed").sum()) if not orders.empty else 0
   total_stock = int(products["Stock"].sum()) if not products.empty else 0
-  low_stock_df = (
-      products[products["Stock"] <= products["Reorder_At"]]
-      if not products.empty
-      else pd.DataFrame()
-  )
 
-  k1, k2, k3, k4, k5, k6 = st.columns(6)
+  k1, k2, k3, k4, k5 = st.columns(5)
   k1.metric("Total Revenue", f"${total_rev:,.2f}")
   k2.metric("Total Expenses", f"${total_exp:,.2f}")
   k3.metric("Net Profit", f"${net_profit:,.2f}")
   k4.metric("Pending Orders", f"{pending_cnt}")
-  k5.metric("Completed Orders", f"{completed_cnt}")
-  k6.metric("Inventory Units", f"{total_stock:,}", f"{len(low_stock_df)} Low Stock")
+  k5.metric("Inventory Units", f"{total_stock:,}")
 
-  if orders.empty and products.empty and expenses.empty:
-    st.info(
-        "📌 **Live Ledger Ready:** Your dashboard displays 100% real data from"
-        " your Operations & Finance tabs (zero fake sample metrics). Add your"
-        " first product, order, or expense—or import a CSV—to populate live charts."
-    )
-  else:
-    c_left, c_right = st.columns([1.4, 1])
-    with c_left:
-      st.subheader("Revenue by Sales Channel")
-      if not orders.empty:
-        rev_by_ch = orders.groupby("Channel")["Revenue"].sum()
-        st.bar_chart(rev_by_ch, height=240)
-    with c_right:
-      st.subheader("Low-Stock Alerts")
-      if not low_stock_df.empty:
-        st.dataframe(
-            low_stock_df[["SKU", "Product", "Stock", "Reorder_At"]],
-            use_container_width=True,
-        )
-      else:
-        st.success("All tracked SKUs are above reorder thresholds.")
+  st.markdown('<div class="section-head">Run your business</div>', unsafe_allow_html=True)
+  st.markdown('<div class="section-sub">Research, validate, launch, and track every corner of your brand.</div>', unsafe_allow_html=True)
 
-# ==========================================
-# 2. AI BUSINESS CREATION STUDIO
-# ==========================================
-with nav[1]:
-  st.subheader("Launch a Business From Scratch")
-  col1, col2 = st.columns(2)
-  with col1:
-    b_interest = st.text_input(
-        "Interests, Skills, or Market Niche",
-        placeholder="e.g., Ergonomic home office gear or eco-friendly pet accessories",
-    )
-    b_budget = st.selectbox(
-        "Starting Capital Tier",
-        [
-            "$0 - $500 (Digital / Dropship / Pre-sell)",
-            "$500 - $2,500 (Lean Private Label)",
-            "$2,500+ (Custom Brand Launch)",
-        ],
-    )
-  with col2:
-    b_channels = st.multiselect(
-        "Target Platforms",
-        [
-            "Shopify",
-            "Amazon",
-            "Etsy",
-            "eBay",
-            "WooCommerce",
-            "TikTok Shop / Social",
-        ],
-        default=["Shopify", "Amazon"],
-    )
-    b_goal = st.selectbox(
-        "Output Needed",
-        [
-            "Full Brand Identity + Names + Color Palette",
-            "Lean 1-Page Business Plan",
-            "Step-by-Step Launch Checklist",
-        ],
-    )
-
+  r1c1, r1c2, r1c3 = st.columns(3)
+  with r1c1:
+    render_tool_card("🏭", "Supplier Finder & RFQ", "Generate factory quotes & MOQ inquiries for Alibaba.")
+  with r1c2:
