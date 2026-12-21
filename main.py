@@ -7,7 +7,6 @@ import requests
 import streamlit as st
 from google import genai
 
-# --- PAGE CONFIG ---
 st.set_page_config(
     page_title="CommerceOS — Business Operating System",
     page_icon="💠",
@@ -15,7 +14,6 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# --- SESSION STATE (REAL LEDGER DATA ONLY) ---
 if "theme_mode" not in st.session_state:
   st.session_state.theme_mode = "Light"
 if "business_profile" not in st.session_state:
@@ -27,11 +25,27 @@ if "business_profile" not in st.session_state:
   }
 if "products_df" not in st.session_state:
   st.session_state.products_df = pd.DataFrame(
-      columns=["SKU", "Product", "Channel", "Price", "Cost", "Stock", "Reorder_At"]
+      columns=[
+          "SKU",
+          "Product",
+          "Channel",
+          "Price",
+          "Cost",
+          "Stock",
+          "Reorder_At",
+      ]
   )
 if "orders_df" not in st.session_state:
   st.session_state.orders_df = pd.DataFrame(
-      columns=["Date", "Order_ID", "Channel", "Product", "Qty", "Revenue", "Status"]
+      columns=[
+          "Date",
+          "Order_ID",
+          "Channel",
+          "Product",
+          "Qty",
+          "Revenue",
+          "Status",
+      ]
   )
 if "expenses_df" not in st.session_state:
   st.session_state.expenses_df = pd.DataFrame(
@@ -41,7 +55,6 @@ if "gallery_items" not in st.session_state:
   st.session_state.gallery_items = []
 
 
-# --- HIGH-CONTRAST THEME ENGINE ---
 def apply_theme(mode: str):
   if mode == "Light":
     bg = "#f6f7f9"
@@ -64,22 +77,14 @@ def apply_theme(mode: str):
         """
         <style>
         @media (prefers-color-scheme: light) {
-            .stApp, .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp span {
-                color: #111827 !important;
-            }
+            .stApp, .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4 { color: #111827 !important; }
             .stApp { background-color: #f6f7f9 !important; }
-            .tool-card, div[data-testid="stMetric"] {
-                background: #ffffff !important; border: 1px solid #e5e7eb !important;
-            }
+            .tool-card, div[data-testid="stMetric"] { background: #ffffff !important; border: 1px solid #e5e7eb !important; }
         }
         @media (prefers-color-scheme: dark) {
-            .stApp, .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp span {
-                color: #f9fafb !important;
-            }
+            .stApp, .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4 { color: #f9fafb !important; }
             .stApp { background-color: #0b0f19 !important; }
-            .tool-card, div[data-testid="stMetric"] {
-                background: #131a2a !important; border: 1px solid #1f2937 !important;
-            }
+            .tool-card, div[data-testid="stMetric"] { background: #131a2a !important; border: 1px solid #1f2937 !important; }
         }
         </style>
         """,
@@ -172,7 +177,6 @@ def apply_theme(mode: str):
   )
 
 
-# --- AI & SCRAPER HELPERS ---
 def clean_product_url(url: str) -> str:
   url = url.strip().rstrip("\\/")
   asin_match = re.search(r"/(?:dp|gp/aw/d|gp/product)/([A-Z0-9]{10})", url)
@@ -190,7 +194,11 @@ def fetch_page_text(url: str) -> str:
         headers={"User-Agent": "Mozilla/5.0"},
         timeout=18,
     )
-    if r.status_code == 200 and len(r.text) > 500 and "Robot Check" not in r.text:
+    if (
+        r.status_code == 200
+        and len(r.text) > 500
+        and "Robot Check" not in r.text
+    ):
       return r.text[:14000]
   except Exception:
     pass
@@ -230,7 +238,6 @@ def render_tool_card(icon: str, title: str, desc: str):
   )
 
 
-# --- SIDEBAR ---
 with st.sidebar:
   st.markdown("## 💠 CommerceOS")
   st.caption("AI E-Commerce Operating System • v4.0")
@@ -258,7 +265,15 @@ with st.sidebar:
     bp["audience"] = st.text_input("Target Buyer", value=bp["audience"])
     bp["channels"] = st.multiselect(
         "Sales Channels",
-        ["Shopify", "Amazon", "Etsy", "eBay", "WooCommerce", "Independent Site", "Social Media"],
+        [
+            "Shopify",
+            "Amazon",
+            "Etsy",
+            "eBay",
+            "WooCommerce",
+            "Independent Site",
+            "Social Media",
+        ],
         default=bp["channels"],
     )
 
@@ -267,8 +282,9 @@ with st.sidebar:
     st.caption("🟡 **Next:** Supabase User Auth & Cloud Database")
     st.caption("⚪ **Planned:** Shopify, Amazon, Etsy, eBay & WooCommerce APIs")
 
-# --- TOP NAVIGATION ---
-brand_header = st.session_state.business_profile["name"] or "CommerceOS Workspace"
+brand_header = (
+    st.session_state.business_profile["name"] or "CommerceOS Workspace"
+)
 st.markdown(f"### 💠 {brand_header}")
 
 nav = st.tabs([
@@ -281,9 +297,6 @@ nav = st.tabs([
     "📑 Docs & AI Advisor",
 ])
 
-# ==========================================
-# TAB 0: HOME COMMAND CENTRE & PHOTO GALLERY
-# ==========================================
 with nav[0]:
   orders = st.session_state.orders_df
   expenses = st.session_state.expenses_df
@@ -292,7 +305,9 @@ with nav[0]:
   total_rev = float(orders["Revenue"].sum()) if not orders.empty else 0.0
   total_exp = float(expenses["Amount"].sum()) if not expenses.empty else 0.0
   net_profit = total_rev - total_exp
-  pending_cnt = int((orders["Status"] == "Pending").sum()) if not orders.empty else 0
+  pending_cnt = (
+      int((orders["Status"] == "Pending").sum()) if not orders.empty else 0
+  )
   total_stock = int(products["Stock"].sum()) if not products.empty else 0
 
   k1, k2, k3, k4, k5 = st.columns(5)
@@ -302,10 +317,27 @@ with nav[0]:
   k4.metric("Pending Orders", f"{pending_cnt}")
   k5.metric("Inventory Units", f"{total_stock:,}")
 
-  st.markdown('<div class="section-head">Run your business</div>', unsafe_allow_html=True)
-  st.markdown('<div class="section-sub">Research, validate, launch, and track every corner of your brand.</div>', unsafe_allow_html=True)
+  st.markdown(
+      '<div class="section-head">Run your business</div>',
+      unsafe_allow_html=True,
+  )
+  st.markdown(
+      '<div class="section-sub">Research, validate, launch, and track every'
+      " corner of your brand.</div>",
+      unsafe_allow_html=True,
+  )
 
   r1c1, r1c2, r1c3 = st.columns(3)
   with r1c1:
-    render_tool_card("🏭", "Supplier Finder & RFQ", "Generate factory quotes & MOQ inquiries for Alibaba.")
+    render_tool_card(
+        "🏭",
+        "Supplier Finder & RFQ",
+        "Generate factory quotes & MOQ inquiries for Alibaba.",
+    )
   with r1c2:
+    render_tool_card(
+        "🔍",
+        "Product Research & Spy",
+        "Extract competitor pricing, flaws, and margin potential.",
+    )
+  with r1c3:
