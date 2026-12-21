@@ -38,8 +38,7 @@ if "expenses_df" not in st.session_state:
   st.session_state.expenses_df = pd.DataFrame(
       columns=["Date", "Category", "SKU_Ref", "Amount", "Notes"]
   )
-if "chat_history" not in st.session_state:
-  st.session_state.chat_history = []
+
 
 # --- THEME ENGINE (LIGHT / DARK / SYSTEM) ---
 def apply_theme(mode: str):
@@ -57,7 +56,7 @@ def apply_theme(mode: str):
     subtext = "#94a3b8"
     border = "#1e293b"
     accent = "#38bdf8"
-  else:  # System Adaptive CSS
+  else:
     st.markdown(
         """
         <style>
@@ -159,7 +158,6 @@ with st.sidebar:
   st.markdown("## 💠 CommerceOS")
   st.caption("AI Business Operating System • v3.0")
 
-  # Theme Switcher
   st.session_state.theme_mode = st.selectbox(
       "🎨 Appearance",
       ["Dark", "Light", "System"],
@@ -167,7 +165,6 @@ with st.sidebar:
   )
   apply_theme(st.session_state.theme_mode)
 
-  # API Key
   api_key = st.text_input(
       "🔑 Google AI Studio Key", type="password", placeholder="Paste key..."
   ).strip()
@@ -177,7 +174,6 @@ with st.sidebar:
     st.info("Add free Gemini key to enable AI modules")
 
   st.divider()
-  # Business Profile (Feeds context to AI Assistant & Docs)
   with st.expander("🏢 Business Profile (Context)", expanded=False):
     bp = st.session_state.business_profile
     bp["name"] = st.text_input("Brand / Company Name", value=bp["name"])
@@ -185,14 +181,25 @@ with st.sidebar:
     bp["audience"] = st.text_input("Target Customer", value=bp["audience"])
     bp["channels"] = st.multiselect(
         "Active Sales Channels",
-        ["Shopify", "Amazon", "Etsy", "eBay", "WooCommerce", "Independent Site", "Social Media"],
+        [
+            "Shopify",
+            "Amazon",
+            "Etsy",
+            "eBay",
+            "WooCommerce",
+            "Independent Site",
+            "Social Media",
+        ],
         default=bp["channels"],
     )
 
   with st.expander("🔌 Platform Integrations Status", expanded=False):
     st.caption("🟢 **Active:** Gemini AI, CSV Data Import/Export")
     st.caption("🟡 **Phase 2 Roadmap:** Supabase Multi-User Auth & DB")
-    st.caption("⚪ **Phase 4 Roadmap:** Shopify, Amazon, Etsy, eBay, WooCommerce Live APIs (Requires OAuth & Seller Dev Keys)")
+    st.caption(
+        "⚪ **Phase 4 Roadmap:** Shopify, Amazon, Etsy, eBay, WooCommerce Live"
+        " APIs (Requires OAuth & Seller Dev Keys)"
+    )
 
 # --- HEADER ---
 brand_label = st.session_state.business_profile["name"] or "Your Business"
@@ -231,7 +238,11 @@ with nav[0]:
   pending_cnt = int((orders["Status"] == "Pending").sum()) if not orders.empty else 0
   completed_cnt = int((orders["Status"] == "Completed").sum()) if not orders.empty else 0
   total_stock = int(products["Stock"].sum()) if not products.empty else 0
-  low_stock_df = products[products["Stock"] <= products["Reorder_At"]] if not products.empty else pd.DataFrame()
+  low_stock_df = (
+      products[products["Stock"] <= products["Reorder_At"]]
+      if not products.empty
+      else pd.DataFrame()
+  )
 
   k1, k2, k3, k4, k5, k6 = st.columns(6)
   k1.metric("Total Revenue", f"${total_rev:,.2f}")
@@ -257,7 +268,10 @@ with nav[0]:
     with c_right:
       st.subheader("Low-Stock Alerts")
       if not low_stock_df.empty:
-        st.dataframe(low_stock_df[["SKU", "Product", "Stock", "Reorder_At"]], use_container_width=True)
+        st.dataframe(
+            low_stock_df[["SKU", "Product", "Stock", "Reorder_At"]],
+            use_container_width=True,
+        )
       else:
         st.success("All tracked SKUs are above reorder thresholds.")
 
@@ -268,14 +282,37 @@ with nav[1]:
   st.subheader("Launch a Business From Scratch")
   col1, col2 = st.columns(2)
   with col1:
-    b_interest = st.text_input("Interests, Skills, or Market Niche", placeholder="e.g., Ergonomic home office gear or eco-friendly pet accessories")
-    b_budget = st.selectbox("Starting Capital Tier", ["$0 - $500 (Digital / Dropship / Pre-sell)", "$500 - $2,500 (Lean Private Label)", "$2,500+ (Custom Brand Launch)"])
+    b_interest = st.text_input(
+        "Interests, Skills, or Market Niche",
+        placeholder="e.g., Ergonomic home office gear or eco-friendly pet accessories",
+    )
+    b_budget = st.selectbox(
+        "Starting Capital Tier",
+        [
+            "$0 - $500 (Digital / Dropship / Pre-sell)",
+            "$500 - $2,500 (Lean Private Label)",
+            "$2,500+ (Custom Brand Launch)",
+        ],
+    )
   with col2:
-    b_channels = st.multiselect("Target Platforms", ["Shopify", "Amazon", "Etsy", "eBay", "WooCommerce", "TikTok Shop / Social"], default=["Shopify", "Amazon"])
-    b_goal = st.selectbox("Output Needed", ["Full Brand Identity + Names + Color Palette", "Lean 1-Page Business Plan", "Step-by-Step Launch Checklist"])
+    b_channels = st.multiselect(
+        "Target Platforms",
+        [
+            "Shopify",
+            "Amazon",
+            "Etsy",
+            "eBay",
+            "WooCommerce",
+            "TikTok Shop / Social",
+        ],
+        default=["Shopify", "Amazon"],
+    )
+    b_goal = st.selectbox(
+        "Output Needed",
+        [
+            "Full Brand Identity + Names + Color Palette",
+            "Lean 1-Page Business Plan",
+            "Step-by-Step Launch Checklist",
+        ],
+    )
 
-  if st.button("⚡ Generate Business Blueprint", use_container_width=True):
-    if not api_key or not b_interest:
-      st.warning("Enter your Google AI Studio key in the sidebar and a niche/interest first.")
-    else:
-      with st.spinner("Building blueprint..."):
