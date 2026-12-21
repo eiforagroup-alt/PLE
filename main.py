@@ -1,3 +1,5 @@
+import re
+import time
 import requests
 import streamlit as st
 from google import genai
@@ -11,6 +13,42 @@ st.caption(
     "All-in-One Competitor Spy, Profit Calculator & AI Ad Studio (Zero-Budget"
     " Edition)"
 )
+
+
+# Helper: Clean Amazon URLs to short /dp/ASIN format so readers don't get blocked
+def clean_product_url(url: str) -> str:
+  url = url.strip().rstrip("\\/")
+  asin_match = re.search(r"/(?:dp|gp/aw/d|gp/product)/([A-Z0-9]{10})", url)
+  if "amazon." in url and asin_match:
+    domain_match = re.search(r"(https?://[^/]+)", url)
+    domain = domain_match.group(1) if domain_match else "https://amazon.com"
+    return f"{domain}/dp/{asin_match.group(1)}"
+  return url
+
+
+# Helper: Auto-retry with backup models if Google servers have a traffic spike
+def ask_gemini(api_key: str, prompt: str) -> str:
+  client = genai.Client(api_key=api_key)
+  models_to_try = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]
+  last_error = ""
+  for model_name in models_to_try:
+    for attempt in range(2):
+      try:
+        result = client.models.generate_content(
+            model=model_name, contents=prompt
+        )
+        return result.text
+      except Exception as e:
+        last_error = str(e)
+        if "503" in last_error or "429" in last_error:
+          time.sleep(2)
+          continue
+        raise e
+  raise RuntimeError(
+      f"Google AI servers are temporarily busy. Try again in 10 seconds."
+      f" ({last_error})"
+  )
+
 
 # Sidebar for your free Google AI Studio API Key
 with st.sidebar:
@@ -35,9 +73,8 @@ tab1, tab2, tab3, tab4 = st.tabs([
 with tab1:
   st.subheader("Analyze Any Competitor Product Link")
   raw_url = st.text_input(
-      "Paste a full Amazon, Shopify, or AliExpress product link here:"
+      "Paste an Amazon, Shopify, or AliExpress product link here:"
   )
-  product_url = raw_url.strip().rstrip("\\/")
   manual_notes = st.text_area(
       "Optional: Paste extra customer reviews or product details here (helpful"
       " if a site blocks automated reading):",
@@ -50,20 +87,27 @@ with tab1:
           "Please paste your Google AI Studio API key in the left sidebar"
           " first!"
       )
-    elif not product_url and not manual_notes:
+    elif not raw_url and not manual_notes:
       st.warning("Please paste a product link or some product text first.")
     else:
+      product_url = clean_product_url(raw_url) if raw_url else ""
       with st.spinner(
           "Reading product page and analyzing private label opportunities..."
       ):
         page_content = ""
         if product_url:
           try:
+            headers = {"User-Agent": "Mozilla/5.0"}
             response = requests.get(
-                f"https://jina.ai{product_url}", timeout=20
+                f"https://jina.ai{product_url}", headers=headers, timeout=25
             )
-            if response.status_code == 200:
-              page_content = response.text[:12000]
+            if response.status_code == 200 and len(response.text) > 300:
+              page_content = response.text[:14000]
+            else:
+              st.warning(
+                  "Amazon/site limited automated reading—using any manual notes"
+                  " + URL context."
+              )
           except Exception:
             st.warning(
                 "Could not auto-read the link directly—using any manual notes"
@@ -71,7 +115,7 @@ with tab1:
             )
 
         combined_data = (
-            f"URL: {product_url}\n\nWeb Content:\n{page_content}\n\nExtra"
+            f"Cleaned URL: {product_url}\n\nWeb Content:\n{page_content}\n\nExtra"
             f" Notes/Reviews:\n{manual_notes}"
         )
 
@@ -87,11 +131,8 @@ with tab1:
                 {combined_data}
                 """
         try:
-          client = genai.Client(api_key=api_key)
-          result = client.models.generate_content(
-              model="gemini-3.5-flash-lite", contents=prompt
-          )
-          st.markdown(result.text)
+          report = ask_gemini(api_key, prompt)
+          st.markdown(report)
         except Exception as e:
           st.error(f"AI Error: {e}")
 
@@ -180,11 +221,8 @@ with tab3:
                 Ask for: EXW and DDP shipping quotes to the USA, sample cost with shipping to Trinidad and Tobago, production lead time, and custom logo/packaging options. Keep it crisp and business-like so factories take me seriously.
                 """
         try:
-          client = genai.Client(api_key=api_key)
-          result = client.models.generate_content(
-              model="gemini-3.5-flash-lite", contents=prompt
-          )
-          st.code(result.text, language="markdown")
+          msg = ask_gemini(api_key, prompt)
+          st.code(msg, language="markdown")
         except Exception as e:
           st.error(f"AI Error: {e}")
 
@@ -220,10 +258,7 @@ with tab4:
                 3. **Scene-by-Scene AI Video Prompts** (written specifically so I can paste them into free AI video generators like CapCut, Kling, or Google Veo to generate the visuals).
                 """
         try:
-          client = genai.Client(api_key=api_key)
-          result = client.models.generate_content(
-              model="gemini-3.5-flash-lite", contents=prompt
-          )
-          st.markdown(result.text)
+          ad_pack = ask_gemini(api_key, prompt)
+          st.markdown(ad_pack)
         except Exception as e:
           st.error(f"AI Error: {e}")
