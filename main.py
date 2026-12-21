@@ -17,7 +17,7 @@ with st.sidebar:
   st.header("🔑 Setup")
   api_key = st.text_input(
       "Paste your Google AI Studio API Key:", type="password"
-  )
+  ).strip()
   st.info(
       "Your key stays in your browser session and powers the AI analysis for"
       " free."
@@ -34,9 +34,10 @@ tab1, tab2, tab3, tab4 = st.tabs([
 # --- TAB 1: PASTE-A-LINK PRODUCT SPY ---
 with tab1:
   st.subheader("Analyze Any Competitor Product Link")
-  product_url = st.text_input(
-      "Paste an Amazon, Shopify, or AliExpress product link here:"
+  raw_url = st.text_input(
+      "Paste a full Amazon, Shopify, or AliExpress product link here:"
   )
+  product_url = raw_url.strip().rstrip("\\/")
   manual_notes = st.text_area(
       "Optional: Paste extra customer reviews or product details here (helpful"
       " if a site blocks automated reading):",
@@ -58,7 +59,9 @@ with tab1:
         page_content = ""
         if product_url:
           try:
-            response = requests.get(f"https://jina.ai{product_url}", timeout=15)
+            response = requests.get(
+                f"https://jina.ai{product_url}", timeout=20
+            )
             if response.status_code == 200:
               page_content = response.text[:12000]
           except Exception:
@@ -86,7 +89,7 @@ with tab1:
         try:
           client = genai.Client(api_key=api_key)
           result = client.models.generate_content(
-              model="gemini-2.5-flash", contents=prompt
+              model="gemini-3.5-flash-lite", contents=prompt
           )
           st.markdown(result.text)
         except Exception as e:
@@ -176,11 +179,14 @@ with tab3:
                 Initial Order Quantity: {target_qty} units (with plans to scale)
                 Ask for: EXW and DDP shipping quotes to the USA, sample cost with shipping to Trinidad and Tobago, production lead time, and custom logo/packaging options. Keep it crisp and business-like so factories take me seriously.
                 """
-        client = genai.Client(api_key=api_key)
-        result = client.models.generate_content(
-            model="gemini-2.5-flash", contents=prompt
-        )
-        st.code(result.text, language="markdown")
+        try:
+          client = genai.Client(api_key=api_key)
+          result = client.models.generate_content(
+              model="gemini-3.5-flash-lite", contents=prompt
+          )
+          st.code(result.text, language="markdown")
+        except Exception as e:
+          st.error(f"AI Error: {e}")
 
 # --- TAB 4: AI VIDEO AD STUDIO ---
 with tab4:
@@ -213,8 +219,11 @@ with tab4:
                 2. **Full 20-Second UGC (User-Generated Content) Voiceover Script**
                 3. **Scene-by-Scene AI Video Prompts** (written specifically so I can paste them into free AI video generators like CapCut, Kling, or Google Veo to generate the visuals).
                 """
-        client = genai.Client(api_key=api_key)
-        result = client.models.generate_content(
-            model="gemini-2.5-flash", contents=prompt
-        )
-        st.markdown(result.text)
+        try:
+          client = genai.Client(api_key=api_key)
+          result = client.models.generate_content(
+              model="gemini-3.5-flash-lite", contents=prompt
+          )
+          st.markdown(result.text)
+        except Exception as e:
+          st.error(f"AI Error: {e}")
