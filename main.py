@@ -1,264 +1,281 @@
+from datetime import date
+import json
 import re
 import time
+import pandas as pd
 import requests
 import streamlit as st
 from google import genai
 
-# Page setup
+# --- PAGE CONFIG ---
 st.set_page_config(
-    page_title="PLE Command Center", page_icon="🚀", layout="wide"
-)
-st.title("🚀 Private Label E-Com Command Center")
-st.caption(
-    "All-in-One Competitor Spy, Profit Calculator & AI Ad Studio (Zero-Budget"
-    " Edition)"
+    page_title="CommerceOS — AI Business Operating System",
+    page_icon="💠",
+    layout="wide",
+    initial_sidebar_state="expanded",
 )
 
+# --- SESSION STATE INITIALIZATION (NO FAKE HARDCODED METRICS) ---
+if "theme_mode" not in st.session_state:
+  st.session_state.theme_mode = "Dark"
+if "business_profile" not in st.session_state:
+  st.session_state.business_profile = {
+      "name": "",
+      "niche": "",
+      "channels": ["Shopify", "Amazon"],
+      "currency": "USD",
+      "audience": "",
+  }
+if "products_df" not in st.session_state:
+  st.session_state.products_df = pd.DataFrame(
+      columns=["SKU", "Product", "Channel", "Price", "Cost", "Stock", "Reorder_At"]
+  )
+if "orders_df" not in st.session_state:
+  st.session_state.orders_df = pd.DataFrame(
+      columns=["Date", "Order_ID", "Channel", "Product", "Qty", "Revenue", "Status"]
+  )
+if "expenses_df" not in st.session_state:
+  st.session_state.expenses_df = pd.DataFrame(
+      columns=["Date", "Category", "SKU_Ref", "Amount", "Notes"]
+  )
+if "chat_history" not in st.session_state:
+  st.session_state.chat_history = []
 
-# Helper: Clean Amazon URLs to short /dp/ASIN format so readers don't get blocked
+# --- THEME ENGINE (LIGHT / DARK / SYSTEM) ---
+def apply_theme(mode: str):
+  if mode == "Light":
+    bg = "#f8fafc"
+    card_bg = "#ffffff"
+    text = "#0f172a"
+    subtext = "#475569"
+    border = "#e2e8f0"
+    accent = "#2563eb"
+  elif mode == "Dark":
+    bg = "#090d16"
+    card_bg = "#111827"
+    text = "#f8fafc"
+    subtext = "#94a3b8"
+    border = "#1e293b"
+    accent = "#38bdf8"
+  else:  # System Adaptive CSS
+    st.markdown(
+        """
+        <style>
+        @media (prefers-color-scheme: light) {
+            .stApp { background-color: #f8fafc; color: #0f172a; }
+            div[data-testid="stMetric"] { background: #ffffff; border: 1px solid #e2e8f0; }
+        }
+        @media (prefers-color-scheme: dark) {
+            .stApp { background-color: #090d16; color: #f8fafc; }
+            div[data-testid="stMetric"] { background: #111827; border: 1px solid #1e293b; }
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+    return
+
+  st.markdown(
+      f"""
+      <style>
+      .stApp {{ background-color: {bg}; color: {text}; }}
+      .os-banner {{
+          background: {card_bg};
+          border: 1px solid {border};
+          border-left: 5px solid {accent};
+          border-radius: 12px;
+          padding: 18px 22px;
+          margin-bottom: 18px;
+      }}
+      .os-title {{ font-size: 1.65rem; font-weight: 800; color: {text}; margin: 0; }}
+      .os-sub {{ font-size: 0.9rem; color: {subtext}; margin-top: 4px; }}
+      div[data-testid="stMetric"] {{
+          background: {card_bg};
+          border: 1px solid {border};
+          border-radius: 12px;
+          padding: 14px 16px;
+      }}
+      .stButton > button {{
+          background: {accent};
+          color: #ffffff;
+          font-weight: 600;
+          border-radius: 8px;
+          border: none;
+      }}
+      </style>
+      """,
+      unsafe_allow_html=True,
+  )
+
+
+# --- AI & SCRAPER HELPERS ---
 def clean_product_url(url: str) -> str:
   url = url.strip().rstrip("\\/")
   asin_match = re.search(r"/(?:dp|gp/aw/d|gp/product)/([A-Z0-9]{10})", url)
   if "amazon." in url and asin_match:
-    domain_match = re.search(r"(https?://[^/]+)", url)
-    domain = domain_match.group(1) if domain_match else "https://amazon.com"
-    return f"{domain}/dp/{asin_match.group(1)}"
+    return f"https://amazon.com{asin_match.group(1)}"
   return url
 
 
-# Helper: Auto-retry with backup models if Google servers have a traffic spike
-def ask_gemini(api_key: str, prompt: str) -> str:
+def fetch_page_text(url: str) -> str:
+  if not url:
+    return ""
+  try:
+    r = requests.get(
+        f"https://jina.ai{url}",
+        headers={"User-Agent": "Mozilla/5.0"},
+        timeout=18,
+    )
+    if r.status_code == 200 and len(r.text) > 500 and "Robot Check" not in r.text:
+      return r.text[:14000]
+  except Exception:
+    pass
+  return ""
+
+
+def ask_gemini(api_key: str, prompt: str, json_mode: bool = False) -> str:
   client = genai.Client(api_key=api_key)
   models_to_try = ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]
+  config = {"response_mime_type": "application/json"} if json_mode else None
   last_error = ""
   for model_name in models_to_try:
-    for attempt in range(2):
+    for _ in range(2):
       try:
-        result = client.models.generate_content(
-            model=model_name, contents=prompt
+        res = client.models.generate_content(
+            model=model_name, contents=prompt, config=config
         )
-        return result.text
+        return res.text
       except Exception as e:
         last_error = str(e)
         if "503" in last_error or "429" in last_error:
-          time.sleep(2)
+          time.sleep(1.5)
           continue
         raise e
-  raise RuntimeError(
-      f"Google AI servers are temporarily busy. Try again in 10 seconds."
-      f" ({last_error})"
-  )
+  raise RuntimeError(f"AI servers temporarily busy—retry in 10s. ({last_error})")
 
 
-# Sidebar for your free Google AI Studio API Key
+# --- SIDEBAR: APPEARANCE, API KEY & BUSINESS PROFILE ---
 with st.sidebar:
-  st.header("🔑 Setup")
-  api_key = st.text_input(
-      "Paste your Google AI Studio API Key:", type="password"
-  ).strip()
-  st.info(
-      "Your key stays in your browser session and powers the AI analysis for"
-      " free."
-  )
+  st.markdown("## 💠 CommerceOS")
+  st.caption("AI Business Operating System • v3.0")
 
-# Create the 4 tabs of your software
-tab1, tab2, tab3, tab4 = st.tabs([
-    "🔍 Paste-a-Link Spy",
-    "💰 Revenue & Profit",
-    "🏭 Supplier Outreach",
-    "🎬 AI Video Ad Studio",
+  # Theme Switcher
+  st.session_state.theme_mode = st.selectbox(
+      "🎨 Appearance",
+      ["Dark", "Light", "System"],
+      index=["Dark", "Light", "System"].index(st.session_state.theme_mode),
+  )
+  apply_theme(st.session_state.theme_mode)
+
+  # API Key
+  api_key = st.text_input(
+      "🔑 Google AI Studio Key", type="password", placeholder="Paste key..."
+  ).strip()
+  if api_key:
+    st.success("AI Engine Connected")
+  else:
+    st.info("Add free Gemini key to enable AI modules")
+
+  st.divider()
+  # Business Profile (Feeds context to AI Assistant & Docs)
+  with st.expander("🏢 Business Profile (Context)", expanded=False):
+    bp = st.session_state.business_profile
+    bp["name"] = st.text_input("Brand / Company Name", value=bp["name"])
+    bp["niche"] = st.text_input("Niche / Category", value=bp["niche"])
+    bp["audience"] = st.text_input("Target Customer", value=bp["audience"])
+    bp["channels"] = st.multiselect(
+        "Active Sales Channels",
+        ["Shopify", "Amazon", "Etsy", "eBay", "WooCommerce", "Independent Site", "Social Media"],
+        default=bp["channels"],
+    )
+
+  with st.expander("🔌 Platform Integrations Status", expanded=False):
+    st.caption("🟢 **Active:** Gemini AI, CSV Data Import/Export")
+    st.caption("🟡 **Phase 2 Roadmap:** Supabase Multi-User Auth & DB")
+    st.caption("⚪ **Phase 4 Roadmap:** Shopify, Amazon, Etsy, eBay, WooCommerce Live APIs (Requires OAuth & Seller Dev Keys)")
+
+# --- HEADER ---
+brand_label = st.session_state.business_profile["name"] or "Your Business"
+st.markdown(
+    f"""
+    <div class="os-banner">
+        <div class="os-title">💠 {brand_label} — Command Centre</div>
+        <div class="os-sub">Multi-Channel Operations • AI Creation Studios • Transparent Financial Ledger</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+# --- MAIN NAVIGATION ---
+nav = st.tabs([
+    "📊 Command Centre",
+    "🚀 Business Creation",
+    "📦 Product & Spy Studio",
+    "🎬 Marketing & Ads",
+    "⚙️ E-Com Operations",
+    "💰 Finance & Accounting",
+    "📑 Admin Docs & AI Advisor",
 ])
 
-# --- TAB 1: PASTE-A-LINK PRODUCT SPY ---
-with tab1:
-  st.subheader("Analyze Any Competitor Product Link")
-  raw_url = st.text_input(
-      "Paste an Amazon, Shopify, or AliExpress product link here:"
-  )
-  manual_notes = st.text_area(
-      "Optional: Paste extra customer reviews or product details here (helpful"
-      " if a site blocks automated reading):",
-      height=120,
-  )
+# ==========================================
+# 1. MAIN DASHBOARD — BUSINESS COMMAND CENTRE
+# ==========================================
+with nav[0]:
+  orders = st.session_state.orders_df
+  expenses = st.session_state.expenses_df
+  products = st.session_state.products_df
 
-  if st.button("Analyze Product & Find Private Label Opportunity"):
-    if not api_key:
-      st.error(
-          "Please paste your Google AI Studio API key in the left sidebar"
-          " first!"
-      )
-    elif not raw_url and not manual_notes:
-      st.warning("Please paste a product link or some product text first.")
-    else:
-      product_url = clean_product_url(raw_url) if raw_url else ""
-      with st.spinner(
-          "Reading product page and analyzing private label opportunities..."
-      ):
-        page_content = ""
-        if product_url:
-          try:
-            headers = {"User-Agent": "Mozilla/5.0"}
-            response = requests.get(
-                f"https://jina.ai{product_url}", headers=headers, timeout=25
-            )
-            if response.status_code == 200 and len(response.text) > 300:
-              page_content = response.text[:14000]
-            else:
-              st.warning(
-                  "Amazon/site limited automated reading—using any manual notes"
-                  " + URL context."
-              )
-          except Exception:
-            st.warning(
-                "Could not auto-read the link directly—using any manual notes"
-                " you pasted."
-            )
+  total_rev = float(orders["Revenue"].sum()) if not orders.empty else 0.0
+  total_exp = float(expenses["Amount"].sum()) if not expenses.empty else 0.0
+  net_profit = total_rev - total_exp
+  pending_cnt = int((orders["Status"] == "Pending").sum()) if not orders.empty else 0
+  completed_cnt = int((orders["Status"] == "Completed").sum()) if not orders.empty else 0
+  total_stock = int(products["Stock"].sum()) if not products.empty else 0
+  low_stock_df = products[products["Stock"] <= products["Reorder_At"]] if not products.empty else pd.DataFrame()
 
-        combined_data = (
-            f"Cleaned URL: {product_url}\n\nWeb Content:\n{page_content}\n\nExtra"
-            f" Notes/Reviews:\n{manual_notes}"
-        )
+  k1, k2, k3, k4, k5, k6 = st.columns(6)
+  k1.metric("Total Revenue", f"${total_rev:,.2f}")
+  k2.metric("Total Expenses", f"${total_exp:,.2f}")
+  k3.metric("Net Profit", f"${net_profit:,.2f}")
+  k4.metric("Pending Orders", f"{pending_cnt}")
+  k5.metric("Completed Orders", f"{completed_cnt}")
+  k6.metric("Inventory Units", f"{total_stock:,}", f"{len(low_stock_df)} Low Stock")
 
-        prompt = f"""
-                You are an expert Private Label E-Commerce strategist. Analyze this competitor product data and give me:
-                1. **Product Summary & Price Point**: What is it and what does it sell for?
-                2. **Top Customer Complaints / Weaknesses**: What do buyers hate or wish was better?
-                3. **Private Label Differentiation Plan**: 3 specific ways I can improve this product, bundle it, or upgrade the packaging to beat this competitor.
-                4. **Target Audience & Pain Points**: Who buys this and why?
-                5. **Estimated Sourcing Feasibility**: Is this easy to private label on Alibaba? What should I watch out for (defects, shipping size, compliance)?
+  if orders.empty and products.empty and expenses.empty:
+    st.info(
+        "📌 **Live Ledger Ready:** Your dashboard displays 100% real data from"
+        " your Operations & Finance tabs (zero fake sample metrics). Add your"
+        " first product, order, or expense—or import a CSV—to populate live charts."
+    )
+  else:
+    c_left, c_right = st.columns([1.4, 1])
+    with c_left:
+      st.subheader("Revenue by Sales Channel")
+      if not orders.empty:
+        rev_by_ch = orders.groupby("Channel")["Revenue"].sum()
+        st.bar_chart(rev_by_ch, height=240)
+    with c_right:
+      st.subheader("Low-Stock Alerts")
+      if not low_stock_df.empty:
+        st.dataframe(low_stock_df[["SKU", "Product", "Stock", "Reorder_At"]], use_container_width=True)
+      else:
+        st.success("All tracked SKUs are above reorder thresholds.")
 
-                Product Data:
-                {combined_data}
-                """
-        try:
-          report = ask_gemini(api_key, prompt)
-          st.markdown(report)
-        except Exception as e:
-          st.error(f"AI Error: {e}")
-
-# --- TAB 2: REVENUE & PROFIT CALCULATOR ---
-with tab2:
-  st.subheader("Competitor Revenue & Private Label Profit Estimator")
+# ==========================================
+# 2. AI BUSINESS CREATION STUDIO
+# ==========================================
+with nav[1]:
+  st.subheader("Launch a Business From Scratch")
   col1, col2 = st.columns(2)
-
   with col1:
-    st.markdown("**Competitor Sales Estimator**")
-    selling_price = st.number_input(
-        "Selling Price ($ USD)", min_value=1.0, value=29.99, step=1.0
-    )
-    est_daily_sales = st.number_input(
-        "Estimated Daily Units Sold", min_value=1, value=15, step=1
-    )
-    monthly_units = est_daily_sales * 30
-    monthly_revenue = selling_price * monthly_units
-    st.metric("Est. Monthly Units Sold", f"{monthly_units:,} units")
-    st.metric("Est. Monthly Gross Revenue", f"${monthly_revenue:,.2f}")
-
+    b_interest = st.text_input("Interests, Skills, or Market Niche", placeholder="e.g., Ergonomic home office gear or eco-friendly pet accessories")
+    b_budget = st.selectbox("Starting Capital Tier", ["$0 - $500 (Digital / Dropship / Pre-sell)", "$500 - $2,500 (Lean Private Label)", "$2,500+ (Custom Brand Launch)"])
   with col2:
-    st.markdown("**Your Private Label Unit Economics**")
-    unit_cost = st.number_input(
-        "Alibaba Product + Packaging Cost per Unit ($)",
-        min_value=0.1,
-        value=4.50,
-        step=0.25,
-    )
-    shipping_per_unit = st.number_input(
-        "Freight Shipping to U.S. Warehouse per Unit ($)",
-        min_value=0.1,
-        value=1.50,
-        step=0.25,
-    )
-    platform_fee_pct = st.slider(
-        "Amazon FBA / 3PL + Referral Fees (%)", 10, 50, 32
-    )
-    ad_spend_pct = st.slider("Estimated PPC / Ad Spend (%)", 0, 40, 15)
+    b_channels = st.multiselect("Target Platforms", ["Shopify", "Amazon", "Etsy", "eBay", "WooCommerce", "TikTok Shop / Social"], default=["Shopify", "Amazon"])
+    b_goal = st.selectbox("Output Needed", ["Full Brand Identity + Names + Color Palette", "Lean 1-Page Business Plan", "Step-by-Step Launch Checklist"])
 
-    fee_dollars = selling_price * (platform_fee_pct / 100)
-    ad_dollars = selling_price * (ad_spend_pct / 100)
-    net_profit_per_unit = (
-        selling_price - unit_cost - shipping_per_unit - fee_dollars - ad_dollars
-    )
-    net_margin = (net_profit_per_unit / selling_price) * 100
-    monthly_net_profit = net_profit_per_unit * monthly_units
-
-    st.metric(
-        "Net Profit Per Unit",
-        f"${net_profit_per_unit:,.2f}",
-        f"{net_margin:.1f}% Margin",
-    )
-    st.metric("Est. Monthly Net Profit", f"${monthly_net_profit:,.2f}")
-
-# --- TAB 3: SUPPLIER OUTREACH GENERATOR ---
-with tab3:
-  st.subheader("Alibaba Private Label Supplier Outreach")
-  product_idea = st.text_input(
-      "What product are you sourcing? (e.g., Insulated Stainless Steel Dog"
-      " Bowl)"
-  )
-  custom_changes = st.text_input(
-      "What custom changes/branding do you want? (e.g., Custom matte black"
-      " finish, laser logo, custom box)"
-  )
-  target_qty = st.number_input(
-      "Starting Order Quantity (MOQ)", min_value=50, value=200, step=50
-  )
-
-  if st.button("Generate Supplier Message"):
-    if not api_key:
-      st.error(
-          "Please paste your Google AI Studio API key in the left sidebar"
-          " first!"
-      )
-    elif not product_idea:
-      st.warning("Enter your product idea first.")
+  if st.button("⚡ Generate Business Blueprint", use_container_width=True):
+    if not api_key or not b_interest:
+      st.warning("Enter your Google AI Studio key in the sidebar and a niche/interest first.")
     else:
-      with st.spinner("Writing professional supplier inquiry..."):
-        prompt = f"""
-                Write a concise, professional Alibaba RFQ (Request for Quotation) message to a manufacturer for a private label product.
-                Product: {product_idea}
-                Customizations: {custom_changes}
-                Initial Order Quantity: {target_qty} units (with plans to scale)
-                Ask for: EXW and DDP shipping quotes to the USA, sample cost with shipping to Trinidad and Tobago, production lead time, and custom logo/packaging options. Keep it crisp and business-like so factories take me seriously.
-                """
-        try:
-          msg = ask_gemini(api_key, prompt)
-          st.code(msg, language="markdown")
-        except Exception as e:
-          st.error(f"AI Error: {e}")
-
-# --- TAB 4: AI VIDEO AD STUDIO ---
-with tab4:
-  st.subheader("Viral TikTok / Reels Video Ad & AI Prompt Generator")
-  ad_product = st.text_input(
-      "Product Name & Key Benefit (e.g., Posture Corrector for Desk Workers -"
-      " stops back pain in 15 mins)"
-  )
-  ad_audience = st.text_input(
-      "Target Customer (e.g., Remote workers, gamers, nurses)"
-  )
-
-  if st.button("Generate Video Ad Scripts & AI Video Prompts"):
-    if not api_key:
-      st.error(
-          "Please paste your Google AI Studio API key in the left sidebar"
-          " first!"
-      )
-    elif not ad_product:
-      st.warning("Enter your product name and benefit first.")
-    else:
-      with st.spinner("Creating scroll-stopping video scripts..."):
-        prompt = f"""
-                Create a complete short-form video ad package for TikTok, Instagram Reels, and YouTube Shorts for this private label product:
-                Product: {ad_product}
-                Audience: {ad_audience}
-
-                Provide:
-                1. **3 Scroll-Stopping Hooks (First 3 Seconds)**
-                2. **Full 20-Second UGC (User-Generated Content) Voiceover Script**
-                3. **Scene-by-Scene AI Video Prompts** (written specifically so I can paste them into free AI video generators like CapCut, Kling, or Google Veo to generate the visuals).
-                """
-        try:
-          ad_pack = ask_gemini(api_key, prompt)
-          st.markdown(ad_pack)
-        except Exception as e:
-          st.error(f"AI Error: {e}")
+      with st.spinner("Building blueprint..."):
