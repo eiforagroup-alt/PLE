@@ -1,6 +1,7 @@
 import pandas as pd
 import streamlit as st
 import tools
+import video_studio
 
 st.set_page_config(page_title="CommerceOS", page_icon="💠", layout="wide")
 
@@ -188,7 +189,7 @@ elif page == "Business Studio":
 elif page == "Product Spy & RFQ":
   tools.render_product_spy(api_key)
 elif page == "AI Video & Ads":
-  tools.render_marketing_studio(api_key)
+  video_studio.render_video_studio(api_key)
 elif page == "Operations":
   tools.render_operations()
 elif page == "Finance":
