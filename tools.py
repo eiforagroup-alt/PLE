@@ -7,7 +7,6 @@ import requests
 import streamlit as st
 from google import genai
 
-
 def ask_ai(key, prompt, as_json=False):
   client = genai.Client(api_key=key)
   cfg = {"response_mime_type": "application/json"} if as_json else None
@@ -23,7 +22,6 @@ def ask_ai(key, prompt, as_json=False):
           continue
         raise e
   raise RuntimeError("AI servers busy—retry in 10s.")
-
 
 def fetch_url(url):
   url = url.strip().rstrip("\\/")
@@ -45,7 +43,6 @@ def fetch_url(url):
   except Exception:
     pass
   return url, ""
-
 
 def render_business_studio(api_key):
   c1, c2 = st.columns(2)
@@ -77,7 +74,6 @@ def render_business_studio(api_key):
                 f" Channels: {ch}. Tight bullets & numbers only.",
             )
         )
-
 
 def render_product_spy(api_key):
   t1, t2, t3 = st.tabs(
@@ -170,7 +166,6 @@ def render_product_spy(api_key):
             )
         )
 
-
 def render_operations():
   o1, o2 = st.tabs(("📦 Product Catalogue", "🛒 Multi-Channel Orders"))
   with o1:
@@ -239,9 +234,7 @@ def render_operations():
           e_co = ec5.number_input(
               "Cost ($)", 0.0, 9999.0, float(target["Cost"])
           )
-          e_sk = ec6.number_input(
-              "Stock", 0, 99999, int(target["Stock"])
-          )
+          e_sk = ec6.number_input("Stock", 0, 99999, int(target["Stock"]))
 
           b_save, b_cancel, _ = st.columns((1, 1, 4))
           if b_save.form_submit_button(
@@ -285,7 +278,8 @@ def render_operations():
       st.markdown("---")
 
       for idx, row in df.iterrows():
-        r_cols = st.columns((1.1, 2, 1.2, 1, 1, 1.1, 1, 0.9, 0.6))
-        r_cols[0].write(row["SKU"])
-        r_cols[1].write(row["Product"])
-        r_cols[2].write(row["Channel"])
+        c_sku, c_prod, c_ch, c_pr, c_co, c_pf, c_mg, c_st, c_act = st.columns(
+            (1.1, 2, 1.2, 1, 1, 1.1, 1, 0.9, 0.6)
+        )
+        c_sku.write(row["SKU"])
+        c_prod.write(row["Product"])
