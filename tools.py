@@ -1,8 +1,7 @@
-from datetime import date
 import json
 import re
 import time
-import pandas as pd
+import ops_finance
 import requests
 import streamlit as st
 from google import genai
@@ -167,119 +166,54 @@ def render_product_spy(api_key):
         )
 
 def render_operations():
-  o1, o2 = st.tabs(("📦 Product Catalogue", "🛒 Multi-Channel Orders"))
-  with o1:
-    if "edit_sku_idx" not in st.session_state:
-      st.session_state.edit_sku_idx = None
+  ops_finance.render_operations()
 
-    with st.form("f_sku", clear_on_submit=True):
-      c1, c2, c3, c4, c5, c6 = st.columns(6)
-      sku, pn = c1.text_input("SKU"), c2.text_input("Product")
-      ch = c3.selectbox(
-          "Channel", ("Shopify", "Amazon", "Etsy", "eBay", "WooCommerce")
-      )
-      pr = c4.number_input("Price ($)", 0.0, 9999.0, 25.0)
-      co = c5.number_input("Cost ($)", 0.0, 9999.0, 5.0)
-      sk = c6.number_input("Stock", 0, 99999, 100)
-      if st.form_submit_button("➕ Add SKU") and sku and pn:
-        profit = round(pr - co, 2)
-        margin = round((profit / pr * 100), 1) if pr > 0 else 0.0
-        row = pd.DataFrame([{
-            "SKU": sku,
-            "Product": pn,
-            "Channel": ch,
-            "Price": pr,
-            "Cost": co,
-            "Profit": profit,
-            "Margin": margin,
-            "Stock": sk,
-        }])
-        st.session_state.products = pd.concat(
-            (st.session_state.products, row), ignore_index=True
+def render_finance():
+  ops_finance.render_finance()
+
+def render_docs_advisor(api_key):
+  d1, d2 = st.columns(2)
+  with d1:
+    dt = st.selectbox(
+        "Template",
+        (
+            "Purchase Order",
+            "Customer Invoice",
+            "Manufacturing Agreement",
+            "Return Policy",
+            "Creator Agreement",
+        ),
+    )
+    dd = st.text_area("Terms & Parties", height=90)
+    if st.button("Generate Document"):
+      if not api_key:
+        st.error("Paste API key in sidebar.")
+      else:
+        st.code(
+            ask_ai(
+                api_key,
+                f"Draft {dt} template for"
+                f" {st.session_state.profile['name'] or '[Brand]'}. Terms: {dd}",
+            ),
+            language="markdown",
         )
-        st.rerun()
+        st.caption(
+            "⚖️ Template only—have a qualified legal professional review"
+            " contracts before signing."
+        )
 
-    df = st.session_state.products.copy()
-    if not df.empty:
-      df["Profit"] = (
-          df["Price"].astype(float) - df["Cost"].astype(float)
-      ).round(2)
-      df["Margin"] = df.apply(
-          lambda r: round((r["Profit"] / r["Price"] * 100), 1)
-          if float(r["Price"]) > 0
-          else 0.0,
-          axis=1,
-      )
-      st.session_state.products = df
-
-      edit_idx = st.session_state.edit_sku_idx
-      if edit_idx is not None and 0 <= edit_idx < len(df):
-        target = df.iloc[edit_idx]
-        st.markdown(f"#### ✏️ Editing `{target['SKU']}` — {target['Product']}")
-        with st.form("f_edit_sku"):
-          ec1, ec2, ec3, ec4, ec5, ec6 = st.columns(6)
-          channels = ("Shopify", "Amazon", "Etsy", "eBay", "WooCommerce")
-          ch_idx = (
-              channels.index(target["Channel"])
-              if target["Channel"] in channels
-              else 0
-          )
-
-          e_sku = ec1.text_input("SKU", value=str(target["SKU"]))
-          e_pn = ec2.text_input("Product", value=str(target["Product"]))
-          e_ch = ec3.selectbox("Channel", channels, index=ch_idx)
-          e_pr = ec4.number_input(
-              "Price ($)", 0.0, 9999.0, float(target["Price"])
-          )
-          e_co = ec5.number_input(
-              "Cost ($)", 0.0, 9999.0, float(target["Cost"])
-          )
-          e_sk = ec6.number_input("Stock", 0, 99999, int(target["Stock"]))
-
-          b_save, b_cancel, _ = st.columns((1, 1, 4))
-          if b_save.form_submit_button(
-              "💾 Save Changes", use_container_width=True
-          ):
-            new_profit = round(e_pr - e_co, 2)
-            new_margin = (
-                round((new_profit / e_pr * 100), 1) if e_pr > 0 else 0.0
+  with d2:
+    uq = st.text_area("Ask Business Advisor:", height=90)
+    if st.button("Ask Advisor"):
+      if not api_key or not uq:
+        st.warning("Enter API key and question.")
+      else:
+        bp = st.session_state.profile
+        st.markdown(
+            ask_ai(
+                api_key,
+                f"Executive e-com advisor. Brand={bp['name']},"
+                f" Niche={bp['niche']}, Channels={bp['channels']}. Answer with"
+                f" numbers: {uq}",
             )
-            st.session_state.products.loc[edit_idx] = {
-                "SKU": e_sku,
-                "Product": e_pn,
-                "Channel": e_ch,
-                "Price": e_pr,
-                "Cost": e_co,
-                "Profit": new_profit,
-                "Margin": new_margin,
-                "Stock": e_sk,
-            }
-            st.session_state.edit_sku_idx = None
-            st.rerun()
-          if b_cancel.form_submit_button("✖ Cancel", use_container_width=True):
-            st.session_state.edit_sku_idx = None
-            st.rerun()
-        st.divider()
-
-      h_cols = st.columns((1.1, 2, 1.2, 1, 1, 1.1, 1, 0.9, 0.6))
-      headers = (
-          "SKU",
-          "Product",
-          "Channel",
-          "Price",
-          "Cost",
-          "Profit",
-          "Margin",
-          "Stock",
-          "Actions",
-      )
-      for col, title in zip(h_cols, headers):
-        col.markdown(f"**{title}**")
-      st.markdown("---")
-
-      for idx, row in df.iterrows():
-        c_sku, c_prod, c_ch, c_pr, c_co, c_pf, c_mg, c_st, c_act = st.columns(
-            (1.1, 2, 1.2, 1, 1, 1.1, 1, 0.9, 0.6)
         )
-        c_sku.write(row["SKU"])
-        c_prod.write(row["Product"])
