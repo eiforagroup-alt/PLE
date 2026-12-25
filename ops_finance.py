@@ -1,229 +1,270 @@
-from datetime import date
 import pandas as pd
 import streamlit as st
 
+
+def init_ops_finance_state():
+  """Initializes session state tables for Products, Orders, and Expenses."""
+  if "products" not in st.session_state:
+    st.session_state.products = []
+  if "orders" not in st.session_state:
+    st.session_state.orders = []
+  if "expenses" not in st.session_state:
+    st.session_state.expenses = []
+  if "editing_sku" not in st.session_state:
+    st.session_state.editing_sku = None
+
+
 def render_operations():
-  o1, o2 = st.tabs(("📦 Product Catalogue", "🛒 Multi-Channel Orders"))
-  with o1:
-    if "edit_sku_idx" not in st.session_state:
-      st.session_state.edit_sku_idx = None
+  """E-Commerce Operations Centre: Product Catalog, Inventory & Orders."""
+  init_ops_finance_state()
+  st.subheader("📦 E-Commerce Operations Centre")
+  tab_cat, tab_ord = st.tabs(
+      ("📋 Product & Parts Catalog", "🚚 Order & Inventory Tracker")
+  )
 
-    with st.form("f_sku", clear_on_submit=True):
-      c1, c2, c3, c4, c5, c6 = st.columns(6)
-      sku, pn = c1.text_input("SKU"), c2.text_input("Product")
-      ch = c3.selectbox(
-          "Channel", ("Shopify", "Amazon", "Etsy", "eBay", "WooCommerce")
-      )
-      pr = c4.number_input("Price ($)", 0.0, 9999.0, 25.0)
-      co = c5.number_input("Cost ($)", 0.0, 9999.0, 5.0)
-      sk = c6.number_input("Stock", 0, 99999, 100)
-      if st.form_submit_button("➕ Add SKU") and sku and pn:
-        profit = round(pr - co, 2)
-        margin = round((profit / pr * 100), 1) if pr > 0 else 0.0
-        row = pd.DataFrame([{
-            "SKU": sku,
-            "Product": pn,
-            "Channel": ch,
-            "Price": pr,
-            "Cost": co,
-            "Profit": profit,
-            "Margin": margin,
-            "Stock": sk,
-        }])
-        st.session_state.products = pd.concat(
-            (st.session_state.products, row), ignore_index=True
+  # --- TAB 1: PRODUCT CATALOG WITH THREE-DOT MENU ---
+  with tab_cat:
+    with st.expander(
+        "➕ Add New Product / SKU",
+        expanded=(len(st.session_state.products) == 0),
+    ):
+      with st.form("add_product_form", clear_on_submit=True):
+        c1, c2, c3 = st.columns(3)
+        sku = c1.text_input("SKU / Part ID", placeholder="e.g., PL-001")
+        name = c2.text_input(
+            "Product Name", placeholder="e.g., Bamboo Travel Bowl"
         )
-        st.rerun()
+        channel = c3.selectbox(
+            "Primary Channel",
+            ("Shopify", "Amazon", "Etsy", "eBay", "WooCommerce", "Social"),
+        )
+        c4, c5, c6 = st.columns(3)
+        price = c4.number_input(
+            "Retail Price ($)", min_value=0.0, value=29.99, step=0.50
+        )
+        cost = c5.number_input(
+            "Landed Unit Cost ($)", min_value=0.0, value=6.50, step=0.25
+        )
+        stock = c6.number_input("Stock On Hand", min_value=0, value=100, step=1)
 
-    df = st.session_state.products.copy()
-    if not df.empty:
-      df["Profit"] = (
-          df["Price"].astype(float) - df["Cost"].astype(float)
-      ).round(2)
-      df["Margin"] = df.apply(
-          lambda r: round((r["Profit"] / r["Price"] * 100), 1)
-          if float(r["Price"]) > 0
-          else 0.0,
-          axis=1,
-      )
-      st.session_state.products = df
-
-      edit_idx = st.session_state.edit_sku_idx
-      if edit_idx is not None and 0 <= edit_idx < len(df):
-        target = df.iloc[edit_idx]
-        st.markdown(f"#### ✏️ Editing `{target['SKU']}` — {target['Product']}")
-        with st.form("f_edit_sku"):
-          ec1, ec2, ec3, ec4, ec5, ec6 = st.columns(6)
-          channels = ("Shopify", "Amazon", "Etsy", "eBay", "WooCommerce")
-          ch_idx = (
-              channels.index(target["Channel"])
-              if target["Channel"] in channels
-              else 0
-          )
-          e_sku = ec1.text_input("SKU", value=str(target["SKU"]))
-          e_pn = ec2.text_input("Product", value=str(target["Product"]))
-          e_ch = ec3.selectbox("Channel", channels, index=ch_idx)
-          e_pr = ec4.number_input(
-              "Price ($)", 0.0, 9999.0, float(target["Price"])
-          )
-          e_co = ec5.number_input(
-              "Cost ($)", 0.0, 9999.0, float(target["Cost"])
-          )
-          e_sk = ec6.number_input("Stock", 0, 99999, int(target["Stock"]))
-
-          b_save, b_cancel, _ = st.columns((1, 1, 4))
-          if b_save.form_submit_button("💾 Save", use_container_width=True):
-            new_p = round(e_pr - e_co, 2)
-            new_m = round((new_p / e_pr * 100), 1) if e_pr > 0 else 0.0
-            st.session_state.products.loc[edit_idx] = {
-                "SKU": e_sku,
-                "Product": e_pn,
-                "Channel": e_ch,
-                "Price": e_pr,
-                "Cost": e_co,
-                "Profit": new_p,
-                "Margin": new_m,
-                "Stock": e_sk,
-            }
-            st.session_state.edit_sku_idx = None
+        if st.form_submit_button(
+            "Save Product to Catalog", use_container_width=True
+        ):
+          if not sku.strip() or not name.strip():
+            st.warning("Please enter both a SKU and Product Name.")
+          elif any(p["sku"] == sku.strip() for p in st.session_state.products):
+            st.error("That SKU already exists.")
+          else:
+            margin = ((price - cost) / price * 100) if price > 0 else 0.0
+            st.session_state.products.append({
+                "sku": sku.strip(),
+                "name": name.strip(),
+                "channel": channel,
+                "price": float(price),
+                "cost": float(cost),
+                "margin": round(margin, 1),
+                "stock": int(stock),
+            })
+            st.success(f"Added {name.strip()} ({sku.strip()}).")
             st.rerun()
-          if b_cancel.form_submit_button("✖ Cancel", use_container_width=True):
-            st.session_state.edit_sku_idx = None
-            st.rerun()
-        st.divider()
 
-      widths = (1.1, 2, 1.2, 1, 1, 1.1, 1, 0.9, 0.6)
-      titles = (
-          "SKU",
-          "Product",
-          "Channel",
-          "Price",
-          "Cost",
-          "Profit",
-          "Margin",
-          "Stock",
-          "Actions",
-      )
-      for col, t in zip(st.columns(widths), titles):
-        col.markdown(f"**{t}**")
-      st.markdown("---")
-
-      for idx, row in df.iterrows():
-        c1, c2, c3, c4, c5, c6, c7, c8, c9 = st.columns(widths)
-        c1.write(row["SKU"])
-        c2.write(row["Product"])
-        c3.write(row["Channel"])
-        c4.write(f"${float(row['Price']):,.2f}")
-        c5.write(f"${float(row['Cost']):,.2f}")
-        c6.write(f"${float(row['Profit']):,.2f}")
-        c7.write(f"{float(row['Margin']):.1f}%")
-        c8.write(f"{int(row['Stock'])}")
-        with c9:
-          with st.popover("⋮"):
-            if st.button("✏️ Edit", key=f"ed_{idx}", use_container_width=True):
-              st.session_state.edit_sku_idx = idx
-              st.rerun()
-            if st.button("🗑️ Delete", key=f"dl_{idx}", use_container_width=True):
-              st.session_state.products = (
-                  st.session_state.products.drop(index=idx).reset_index(
-                      drop=True
-                  )
-              )
-              st.session_state.edit_sku_idx = None
-              st.rerun()
+    if not st.session_state.products:
+      st.info("No products in your catalog yet. Add your first SKU above.")
     else:
-      st.info("No products in your catalogue yet. Add your first SKU above.")
+      h1, h2, h3, h4, h5, h6, h7 = st.columns(
+          (1.2, 2.2, 1.2, 1.1, 1.1, 1.1, 0.7)
+      )
+      h1.markdown("**SKU**")
+      h2.markdown("**Product**")
+      h3.markdown("**Channel**")
+      h4.markdown("**Price**")
+      h5.markdown("**Cost**")
+      h6.markdown("**Margin**")
+      h7.markdown("**Actions**")
+      st.divider()
 
-  with o2:
-    with st.form("f_ord", clear_on_submit=True):
-      c1, c2, c3, c4, c5 = st.columns(5)
-      oid, och, opn = (
-          c1.text_input("Order ID"),
-          c2.selectbox(
-              "Platform", ("Shopify", "Amazon", "Etsy", "eBay", "Social")
-          ),
-          c3.text_input("Product"),
-      )
-      orv, ost = (
-          c4.number_input("Total ($)", 0.0, 99999.0, 25.0),
-          c5.selectbox("Status", ("Pending", "Completed", "Returned")),
-      )
-      if st.form_submit_button("➕ Add Order") and oid and opn:
-        row = pd.DataFrame([{
-            "Date": str(date.today()),
-            "Order_ID": oid,
-            "Channel": och,
-            "Product": opn,
-            "Revenue": orv,
-            "Status": ost,
-        }])
-        st.session_state.orders = pd.concat(
-            (st.session_state.orders, row), ignore_index=True
+      for idx, item in enumerate(st.session_state.products):
+        r1, r2, r3, r4, r5, r6, r7 = st.columns(
+            (1.2, 2.2, 1.2, 1.1, 1.1, 1.1, 0.7)
         )
-        st.rerun()
-    st.dataframe(st.session_state.orders, use_container_width=True)
+        r1.write(item["sku"])
+        stock_badge = " ⚠️" if item["stock"] <= 15 else ""
+        r2.write(f"{item['name']} ({item['stock']} in stock{stock_badge})")
+        r3.write(item["channel"])
+        r4.write(f"${item['price']:,.2f}")
+        r5.write(f"${item['cost']:,.2f}")
+        r6.write(f"{item['margin']:.1f}%")
+
+        # Three-dot action menu
+        with r7.popover("⋮"):
+          if st.button(
+              "✏️ Edit", key=f"edit_btn_{item['sku']}", use_container_width=True
+          ):
+            st.session_state.editing_sku = item["sku"]
+            st.rerun()
+          if st.button(
+              "🗑️ Delete",
+              key=f"del_btn_{item['sku']}",
+              use_container_width=True,
+          ):
+            st.session_state.products.pop(idx)
+            if st.session_state.editing_sku == item["sku"]:
+              st.session_state.editing_sku = None
+            st.rerun()
+
+        # Pre-filled inline editor when Edit is clicked
+        if st.session_state.editing_sku == item["sku"]:
+          with st.container(border=True):
+            st.caption(f"Editing **{item['sku']} — {item['name']}**")
+            ec1, ec2, ec3 = st.columns(3)
+            new_name = ec1.text_input(
+                "Name", value=item["name"], key=f"ename_{idx}"
+            )
+            new_price = ec2.number_input(
+                "Price ($)",
+                min_value=0.0,
+                value=float(item["price"]),
+                step=0.50,
+                key=f"eprice_{idx}",
+            )
+            new_cost = ec3.number_input(
+                "Cost ($)",
+                min_value=0.0,
+                value=float(item["cost"]),
+                step=0.25,
+                key=f"ecost_{idx}",
+            )
+            ec4, ec5, ec6 = st.columns(3)
+            new_stock = ec4.number_input(
+                "Stock",
+                min_value=0,
+                value=int(item["stock"]),
+                step=1,
+                key=f"estock_{idx}",
+            )
+            preview_margin = (
+                ((new_price - new_cost) / new_price * 100)
+                if new_price > 0
+                else 0.0
+            )
+            ec5.metric("Updated Margin", f"{preview_margin:.1f}%")
+
+            b1, b2 = ec6.columns(2)
+            if b1.button(
+                "Save",
+                key=f"save_edit_{idx}",
+                type="primary",
+                use_container_width=True,
+            ):
+              st.session_state.products[idx]["name"] = (
+                  new_name.strip() or item["name"]
+              )
+              st.session_state.products[idx]["price"] = float(new_price)
+              st.session_state.products[idx]["cost"] = float(new_cost)
+              st.session_state.products[idx]["stock"] = int(new_stock)
+              st.session_state.products[idx]["margin"] = round(
+                  preview_margin, 1
+              )
+              st.session_state.editing_sku = None
+              st.rerun()
+            if b2.button(
+                "Cancel", key=f"cancel_edit_{idx}", use_container_width=True
+            ):
+              st.session_state.editing_sku = None
+              st.rerun()
+
+  # --- TAB 2: ORDER & INVENTORY TRACKER ---
+  with tab_ord:
+    if not st.session_state.products:
+      st.info("Add a product in the Catalog tab before recording customer orders.")
+    else:
+      with st.form("record_order_form", clear_on_submit=True):
+        oc1, oc2, oc3, oc4 = st.columns(4)
+        sku_options = [
+            f"{p['sku']} - {p['name']}" for p in st.session_state.products
+        ]
+        selected_prod = oc1.selectbox("Product", sku_options)
+        qty = oc2.number_input("Units Sold", min_value=1, value=1, step=1)
+        status = oc3.selectbox(
+            "Order Status", ("Completed", "Pending", "Shipped", "Returned")
+        )
+        customer = oc4.text_input(
+            "Customer / Order Ref", placeholder="e.g., #1042"
+        )
+
+        if st.form_submit_button("Record Order", use_container_width=True):
+          chosen_sku = selected_prod.split(" - ")[0]
+          for p in st.session_state.products:
+            if p["sku"] == chosen_sku:
+              order_rev = round(p["price"] * qty, 2)
+              order_cogs = round(p["cost"] * qty, 2)
+              if status != "Returned":
+                p["stock"] = max(0, p["stock"] - int(qty))
+              st.session_state.orders.append({
+                  "ref": (
+                      customer.strip()
+                      or f"ORD-{len(st.session_state.orders) + 1001}"
+                  ),
+                  "sku": chosen_sku,
+                  "product": p["name"],
+                  "channel": p["channel"],
+                  "qty": int(qty),
+                  "revenue": order_rev,
+                  "cogs": order_cogs,
+                  "status": status,
+              })
+              st.success(f"Recorded {qty}x {p['name']} (${order_rev:,.2f}).")
+              st.rerun()
+
+      if st.session_state.orders:
+        st.dataframe(
+            pd.DataFrame(st.session_state.orders),
+            use_container_width=True,
+            hide_index=True,
+        )
+
 
 def render_finance():
-  st.caption(
-      "⚠️ Organizes operational records and estimates only; not a substitute"
-      " for a licensed accountant."
-  )
-  fc, fe = st.tabs(("📊 Unit Profit Calculator", "🧾 Expense Ledger"))
-  with fc:
-    l, r = st.columns(2)
-    sp = l.number_input("Selling Price ($)", 1.0, 9999.0, 34.99)
-    ds = l.number_input("Daily Units", 1, 5000, 15)
-    ug = l.number_input("Unit + Box Cost ($)", 0.1, 5000.0, 4.80)
-    fr = l.number_input("US Freight ($)", 0.1, 5000.0, 1.60)
-    fee = l.slider("Platform Fees (%)", 5, 50, 30)
-    ads = l.slider("Ad Spend (%)", 0, 40, 15)
-    net_u = sp - ug - fr - (sp * fee / 100) - (sp * ads / 100)
-    r.metric("Net Profit / Unit", f"${net_u:,.2f}", f"{(net_u / sp * 100):.1f}%")
-    r.metric("Est. Monthly Net Profit", f"${net_u * ds * 30:,.0f}")
-    r.bar_chart(
-        pd.DataFrame(
-            {
-                "USD": [
-                    max(net_u, 0),
-                    sp * fee / 100,
-                    sp * ads / 100,
-                    ug,
-                    fr,
-                ]
-            },
-            index=("Profit", "Fees", "Ads", "COGS", "Freight"),
-        ),
-        height=200,
-    )
+  """Finance & Accounting Centre: P&L, Expense Ledger & Margin Calculator."""
+  init_ops_finance_state()
+  st.subheader("💰 Finance & Accounting Centre")
 
-  with fe:
-    with st.form("f_exp", clear_on_submit=True):
-      c1, c2, c3, c4 = st.columns(4)
-      ec = c1.selectbox(
-          "Category", ("Inventory", "Shipping", "Marketing", "Software", "Legal")
+  active_orders = [
+      o for o in st.session_state.orders if o["status"] != "Returned"
+  ]
+  total_rev = sum(o["revenue"] for o in active_orders)
+  total_cogs = sum(o["cogs"] for o in active_orders)
+  total_opex = sum(e["amount"] for e in st.session_state.expenses)
+  net_profit = total_rev - total_cogs - total_opex
+  net_margin = (net_profit / total_rev * 100) if total_rev > 0 else 0.0
+
+  m1, m2, m3, m4 = st.columns(4)
+  m1.metric("Gross Revenue", f"${total_rev:,.2f}")
+  m2.metric("Product COGS", f"${total_cogs:,.2f}")
+  m3.metric("Operating Expenses", f"${total_opex:,.2f}")
+  m4.metric("Net Profit", f"${net_profit:,.2f}", f"{net_margin:.1f}% margin")
+
+  st.divider()
+  t_exp, t_calc = st.tabs(
+      ("🧾 Expense Tracker & Ledger", "🧮 Unit Margin & Pricing Calculator")
+  )
+
+  with t_exp:
+    with st.form("add_expense_form", clear_on_submit=True):
+      ec1, ec2, ec3 = st.columns((2, 1, 1))
+      desc = ec1.text_input(
+          "Expense Description", placeholder="e.g., Meta Ads Campaign / Freight"
       )
-      es, ea, en = (
-          c2.text_input("SKU"),
-          c3.number_input("Amount ($)", 0.0, 99999.0, 50.0),
-          c4.text_input("Notes"),
+      cat = ec2.selectbox(
+          "Category",
+          (
+              "Advertising & Marketing",
+              "Shipping & Logistics",
+              "Software & Subscriptions",
+              "Samples & Packaging",
+              "Other",
+          ),
       )
-      if st.form_submit_button("➕ Log Expense"):
-        row = pd.DataFrame([{
-            "Date": str(date.today()),
-            "Category": ec,
-            "SKU": es,
-            "Amount": ea,
-            "Notes": en,
-        }])
-        st.session_state.expenses = pd.concat(
-            (st.session_state.expenses, row), ignore_index=True
-        )
-        st.rerun()
-    if not st.session_state.expenses.empty:
-      st.dataframe(st.session_state.expenses, use_container_width=True)
-      st.download_button(
-          "⬇️ Export CSV",
-          st.session_state.expenses.to_csv(index=False).encode("utf-8"),
-          "expenses.csv",
-          "text/csv",
-      )
+      amt = ec3.number_input("Amount ($)", min_value=0.01, value=50.00, step=5.00)
+
+
