@@ -1,15 +1,16 @@
 import json
 import re
 import time
+from google import genai
 import ops_finance
 import requests
 import streamlit as st
-from google import genai
+
 
 def ask_ai(key, prompt, as_json=False):
   client = genai.Client(api_key=key)
   cfg = {"response_mime_type": "application/json"} if as_json else None
-  for m in ("gemini-3.5-flash-lite", "gemini-2.5-flash-lite"):
+  for m in ("gemini-2.5-flash-lite", "gemini-2.5-flash"):
     for _ in range(2):
       try:
         return client.models.generate_content(
@@ -22,14 +23,19 @@ def ask_ai(key, prompt, as_json=False):
         raise e
   raise RuntimeError("AI servers busy—retry in 10s.")
 
+
 def fetch_url(url):
   url = url.strip().rstrip("\\/")
+  if not url:
+    return "", ""
+  if not url.startswith(("http://", "https://")):
+    url = f"https://{url}"
   m = re.search(r"/(?:dp|gp/aw/d|gp/product)/([A-Z0-9]{10})", url)
   if "amazon." in url and m:
-    url = f"https://amazon.com{m.group(1)}"
+    url = "https://amazon.com" + m.group(1)
   try:
     r = requests.get(
-        f"https://jina.ai{url}",
+        "https://jina.ai" + url,
         headers={"User-Agent": "Mozilla/5.0"},
         timeout=18,
     )
@@ -42,6 +48,7 @@ def fetch_url(url):
   except Exception:
     pass
   return url, ""
+
 
 def render_business_studio(api_key):
   c1, c2 = st.columns(2)
@@ -74,6 +81,7 @@ def render_business_studio(api_key):
             )
         )
 
+
 def render_product_spy(api_key):
   t1, t2, t3 = st.tabs(
       ("🔍 Competitor Spy", "✨ Listing Optimizer", "🏭 Alibaba RFQ")
@@ -105,8 +113,16 @@ def render_product_spy(api_key):
                 ' ["u1","u2","u3"], "verdict": "12-word max"} Data:'
                 f" {clean_u} {scraped} {notes_in}"
             )
-            d = json.loads(ask_ai(api_key, p_txt, as_json=True))
-            pr, co = float(d.get("price", 25)), float(d.get("cogs", 4))
+            raw_json = ask_ai(api_key, p_txt, as_json=True)
+            clean_json = re.sub(
+                r"^```(?:json)?|```$", "", raw_json.strip()
+            ).strip()
+            try:
+              d = json.loads(clean_json)
+            except json.JSONDecodeError:
+              st.error("AI returned an unexpected format—click Run again.")
+              st.stop()
+            pr, co = float(d.get("price") or 25), float(d.get("cogs") or 4)
             net = pr - co - 1.5 - (pr * 0.3)
             m1, m2, m3, m4 = st.columns(4)
             m1.metric("Retail Price", f"${pr:,.2f}")
@@ -165,11 +181,14 @@ def render_product_spy(api_key):
             )
         )
 
+
 def render_operations():
   ops_finance.render_operations()
 
+
 def render_finance():
   ops_finance.render_finance()
+
 
 def render_docs_advisor(api_key):
   d1, d2 = st.columns(2)
@@ -189,11 +208,11 @@ def render_docs_advisor(api_key):
       if not api_key:
         st.error("Paste API key in sidebar.")
       else:
+        brand_name = st.session_state.get("profile", {}).get("name") or "[Brand]"
         st.code(
             ask_ai(
                 api_key,
-                f"Draft {dt} template for"
-                f" {st.session_state.profile['name'] or '[Brand]'}. Terms: {dd}",
+                f"Draft {dt} template for {brand_name}. Terms: {dd}",
             ),
             language="markdown",
         )
@@ -208,12 +227,13 @@ def render_docs_advisor(api_key):
       if not api_key or not uq:
         st.warning("Enter API key and question.")
       else:
-        bp = st.session_state.profile
+        bp = st.session_state.get("profile", {})
         st.markdown(
             ask_ai(
                 api_key,
-                f"Executive e-com advisor. Brand={bp['name']},"
-                f" Niche={bp['niche']}, Channels={bp['channels']}. Answer with"
-                f" numbers: {uq}",
+                f"Executive e-com advisor. Brand={bp.get('name', '')},"
+                f" Niche={bp.get('niche', '')},"
+                f" Channels={bp.get('channels', '')}. Answer with numbers:"
+                f" {uq}",
             )
         )
