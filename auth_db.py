@@ -4,11 +4,16 @@ from supabase import Client, create_client
 @st.cache_resource
 def get_supabase():
   try:
-    url = st.secrets.get("SUPABASE_URL", "")
-    key = st.secrets.get("SUPABASE_KEY", "")
-    if not url or not key:
+    raw_url = str(st.secrets.get("SUPABASE_URL", "")).strip().rstrip("/")
+    key = str(st.secrets.get("SUPABASE_KEY", "")).strip()
+    if not raw_url or not key:
       return None
-    return create_client(url, key)
+    if not raw_url.startswith("http"):
+      raw_url = f"https://{raw_url}"
+    if ".supabase.co" not in raw_url:
+      clean_id = raw_url.replace("https://", "").replace("http://", "")
+      raw_url = f"https://{clean_id}.supabase.co"
+    return create_client(raw_url, key)
   except Exception:
     return None
 
