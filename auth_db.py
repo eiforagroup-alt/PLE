@@ -1,20 +1,21 @@
 import streamlit as st
 from supabase import Client, create_client
 
-@st.cache_resource
 def get_supabase():
   try:
-    raw_url = str(st.secrets.get("SUPABASE_URL", "")).strip().rstrip("/")
+    raw_url = str(st.secrets.get("SUPABASE_URL", "")).strip()
     key = str(st.secrets.get("SUPABASE_KEY", "")).strip()
     if not raw_url or not key:
       return None
+    # Automatically strip /rest/v1 or any trailing path so only base URL remains
+    if "/rest/" in raw_url:
+      raw_url = raw_url.split("/rest/")[0]
+    raw_url = raw_url.rstrip("/")
     if not raw_url.startswith("http"):
       raw_url = f"https://{raw_url}"
-    if ".supabase.co" not in raw_url:
-      clean_id = raw_url.replace("https://", "").replace("http://", "")
-      raw_url = f"https://{clean_id}.supabase.co"
     return create_client(raw_url, key)
-  except Exception:
+  except Exception as e:
+    st.error(f"Supabase config error: {e}")
     return None
 
 def load_user_workspace(sb: Client, user_id: str):
@@ -46,7 +47,9 @@ def save_user_workspace():
     return
   try:
     prof_to_save = dict(st.session_state.get("profile", {}))
-    prof_to_save["user_plan"] = st.session_state.get("user_plan", "Starter (Free)")
+    prof_to_save["user_plan"] = st.session_state.get(
+        "user_plan", "Starter (Free)"
+    )
     sb.table("user_data").upsert({
         "user_id": user.id,
         "profile": prof_to_save,
@@ -71,7 +74,9 @@ def render_auth_gate() -> bool:
   _, center, _ = st.columns((1, 1.4, 1))
   with center:
     st.markdown("## 💠 Welcome to CommerceOS")
-    st.caption("Sign in to access your private multi-channel business workspace.")
+    st.caption(
+        "Sign in to access your private multi-channel business workspace."
+    )
     t_in, t_up = st.tabs(("🔐 Sign In", "✨ Create Account"))
 
     with t_in:
@@ -80,7 +85,9 @@ def render_auth_gate() -> bool:
         pw = st.text_input("Password", type="password")
         if st.form_submit_button("Sign In", use_container_width=True):
           try:
-            res = sb.auth.sign_in_with_password({"email": email.strip(), "password": pw})
+            res = sb.auth.sign_in_with_password(
+                {"email": email.strip(), "password": pw}
+            )
             st.session_state.auth_user = res.user
             load_user_workspace(sb, res.user.id)
             st.rerun()
@@ -90,12 +97,20 @@ def render_auth_gate() -> bool:
     with t_up:
       with st.form("signup_form"):
         new_email = st.text_input("Email Address")
-        new_pw = st.text_input("Choose Password (min 6 chars)", type="password")
-        if st.form_submit_button("Create Free Account", use_container_width=True):
+        new_pw = st.text_input(
+            "Choose Password (min 6 chars)", type="password"
+        )
+        if st.form_submit_button(
+            "Create Free Account", use_container_width=True
+        ):
           try:
-            res = sb.auth.sign_up({"email": new_email.strip(), "password": new_pw})
+            res = sb.auth.sign_up(
+                {"email": new_email.strip(), "password": new_pw}
+            )
             if res.user:
-              st.success("Account created! Switch to Sign In to enter your workspace.")
+              st.success(
+                  "Account created! Switch to Sign In to enter your workspace."
+              )
           except Exception as e:
             st.error(f"Sign up error: {e}")
   return False
