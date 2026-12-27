@@ -4,14 +4,13 @@ import ops_finance
 import pandas as pd
 import streamlit as st
 import tools
-import ui_theme
 import video_studio
 
 st.set_page_config(
     page_title="CommerceOS — Business Operating System",
     page_icon="💠",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
 
 ops_finance.init_ops_finance_state()
@@ -29,23 +28,95 @@ if "profile" not in st.session_state:
   st.session_state.profile = {
       "name": "",
       "niche": "",
-      "channels": ["Shopify", "Amazon"],
+      "channels": list(("Shopify", "Amazon")),
       "audience": "",
   }
 
-ui_theme.apply_square_executive_theme(st.session_state.theme)
+def apply_saas_layout(mode: str):
+  if mode == "Dark":
+    bg, card, txt, sub, brd, acc, active_bg = (
+        "#090A0F",
+        "#11131C",
+        "#F8FAFC",
+        "#94A3B8",
+        "#222738",
+        "#10B981",
+        "#1A2030",
+    )
+  else:
+    bg, card, txt, sub, brd, acc, active_bg = (
+        "#F4F6F9",
+        "#FFFFFF",
+        "#0F172A",
+        "#475569",
+        "#CBD5E1",
+        "#059669",
+        "#ECFDF5",
+    )
 
-# --- AUTHENTICATION GATE (SUPABASE) ---
+  st.markdown(
+      f"""<style>
+      [data-testid="collapsedControl"], section[data-testid="stSidebar"] {{ display: none !important; }}
+      .block-container {{ padding-top: 1.2rem !important; max-width: 1360px !important; }}
+      .stApp {{ background-color: {bg} !important; color: {txt} !important; }}
+      .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4 {{ color: {txt} !important; }}
+
+      div[data-testid="stMetric"] {{
+          background: {card} !important;
+          border: 1px solid {brd} !important;
+          border-radius: 2px !important;
+          padding: 16px 18px !important;
+      }}
+      div[data-testid="stMetricLabel"] p {{
+          color: {sub} !important;
+          font-size: 0.76rem !important;
+          font-weight: 700 !important;
+          text-transform: uppercase;
+          letter-spacing: 0.05em;
+      }}
+      div[data-testid="stMetricValue"] > div {{
+          color: {txt} !important;
+          font-size: 1.65rem !important;
+          font-weight: 800 !important;
+      }}
+      div[data-testid="stMetricDelta"] > div {{ color: {acc} !important; font-weight: 600 !important; }}
+
+      div[data-testid="stVerticalBlockBorderWrapper"] {{
+          background: {card} !important;
+          border: 1px solid {brd} !important;
+          border-radius: 2px !important;
+      }}
+      .stButton > button, div[data-testid="stFormSubmitButton"] > button {{
+          background: {card} !important;
+          color: {txt} !important;
+          border: 1px solid {brd} !important;
+          border-radius: 2px !important;
+          font-weight: 600 !important;
+          font-size: 0.84rem !important;
+          padding: 7px 10px !important;
+      }}
+      .stButton > button:hover, div[data-testid="stFormSubmitButton"] > button:hover {{
+          background: {active_bg} !important;
+          border-color: {acc} !important;
+      }}
+      div[data-baseweb="input"] > div, div[data-baseweb="select"] > div, textarea {{
+          border-radius: 2px !important;
+      }}
+      </style>""",
+      unsafe_allow_html=True,
+  )
+
+apply_saas_layout(st.session_state.theme)
+
 if not auth_db.render_auth_gate():
   st.stop()
 
-# Auto-sync user workspace to Supabase on every interaction
 auth_db.save_user_workspace()
 
 def go_to(target):
   st.session_state.nav_page = target
 
-PRIMARY_NAV = (
+NAV_ITEMS = (
     "📊 Dashboard",
     "📦 Products",
     "🛒 Orders",
@@ -54,80 +125,68 @@ PRIMARY_NAV = (
     "🔍 Competitor Research",
     "🚀 Business Studio",
     "🎬 AI Video Studio",
+    "📑 Help & Resources",
 )
-SECONDARY_NAV = ("📑 Help & Resources",)
 
-with st.sidebar:
-  brand_disp = st.session_state.profile["name"] or "CommerceOS"
-  st.markdown(f"## 💠 {brand_disp}")
-  if st.session_state.get("auth_user"):
-    st.caption(
-        f"🟢 {st.session_state.auth_user.email} •"
-        f" **{st.session_state.user_plan}**"
-    )
-  else:
-    st.caption("Simple on the surface. Powerful underneath.")
+top_brand, top_status, top_settings = st.columns((3, 2, 1.3))
+brand_name = st.session_state.profile["name"] or "CommerceOS"
+top_brand.markdown(f"### 💠 {brand_name}")
 
-  st.session_state.nav_page = st.radio(
-      "Main Workspace",
-      PRIMARY_NAV + SECONDARY_NAV,
-      index=(PRIMARY_NAV + SECONDARY_NAV).index(st.session_state.nav_page),
-      label_visibility="collapsed",
-  )
+user_email = (
+    st.session_state.auth_user.email
+    if st.session_state.get("auth_user")
+    else "Local Mode"
+)
+top_status.caption(f"🟢 {user_email} • **{st.session_state.user_plan}**")
 
-  st.divider()
-  with st.expander("⚙️ Settings & Appearance", expanded=False):
+with top_settings:
+  with st.popover("⚙️ Workspace", use_container_width=True):
     st.session_state.theme = st.selectbox(
-        "Color Theme",
+        "Theme",
         ("Light", "Dark"),
         index=("Light", "Dark").index(st.session_state.theme),
     )
     st.session_state.guided_mode = st.toggle(
-        "Beginner Guided Tips",
-        value=st.session_state.guided_mode,
-        help="Shows helpful descriptions and tips under page titles.",
+        "Beginner Guided Tips", value=st.session_state.guided_mode
     )
     st.session_state.api_key = st.text_input(
-        "Google AI Studio Key",
-        value=st.session_state.api_key,
-        type="password",
-        placeholder="Paste key...",
+        "Gemini API Key", value=st.session_state.api_key, type="password"
     ).strip()
-    st.caption(
-        "🟢 AI Connected" if st.session_state.api_key else "⚪ Add key to enable AI"
-    )
+    st.divider()
+    bp = st.session_state.profile
+    bp["name"] = st.text_input("Brand Name", bp["name"])
+    bp["niche"] = st.text_input("Niche", bp["niche"])
+    bp["audience"] = st.text_input("Target Buyer", bp["audience"])
     if st.session_state.get("auth_user"):
       if st.button("🚪 Sign Out", use_container_width=True):
         st.session_state.auth_user = None
-        st.session_state.products = []
-        st.session_state.orders = []
-        st.session_state.expenses = []
+        st.session_state.products = list()
+        st.session_state.orders = list()
+        st.session_state.expenses = list()
         st.rerun()
 
-  with st.expander("🏢 Business Profile", expanded=False):
-    bp = st.session_state.profile
-    bp["name"] = st.text_input("Brand Name", bp["name"])
-    bp["niche"] = st.text_input("Niche / Category", bp["niche"])
-    bp["audience"] = st.text_input("Target Buyer", bp["audience"])
+nav_cols = st.columns(len(NAV_ITEMS))
+for col, label in zip(nav_cols, NAV_ITEMS):
+  icon, short_label = label.split(" ", 1)
+  marker = "▪ " if st.session_state.nav_page == label else ""
+  col.button(
+      f"{marker}{icon} {short_label}",
+      key=f"nav_{label}",
+      on_click=go_to,
+      args=(label,),
+      use_container_width=True,
+  )
+
+st.divider()
 
 guided = st.session_state.guided_mode
 api_key = st.session_state.api_key
 page = st.session_state.nav_page
 
-# ==========================================
-# 1. SQUARE-BOX BENTO DASHBOARD
-# ==========================================
 if page == "📊 Dashboard":
-  ui_theme.page_banner(
-      "📊 Business Command Centre",
-      "Your real-time overview of revenue, net profit, inventory health, and"
-      " recommended next steps.",
-      guided,
-  )
-
-  active_ords = [
+  active_ords = list(
       o for o in st.session_state.orders if o.get("status") != "Returned"
-  ]
+  )
   rev = sum(o.get("revenue", 0.0) for o in active_ords)
   cogs = sum(o.get("cogs", 0.0) for o in active_ords)
   opex = sum(e.get("amount", 0.0) for e in st.session_state.expenses)
@@ -160,8 +219,8 @@ if page == "📊 Dashboard":
         st.bar_chart(chart_df, height=230)
       else:
         st.info(
-            "No financial activity recorded yet. Add a product and record an"
-            " order to see live revenue and profit charts."
+            "No financial activity yet. Add a SKU in **Products** and record a"
+            " sale in **Orders**."
         )
 
     with st.container(border=True):
@@ -189,9 +248,9 @@ if page == "📊 Dashboard":
   with bento_right:
     with st.container(border=True):
       st.markdown("#### ⚠️ Low-Stock & Business Alerts")
-      low_items = [
+      low_items = list(
           p for p in st.session_state.products if p.get("stock", 0) <= 15
-      ]
+      )
       if not st.session_state.products:
         st.caption(
             "Step 1: Add your first SKU in **Products** to start tracking"
@@ -220,56 +279,25 @@ if page == "📊 Dashboard":
 
 elif page == "📦 Products":
   ops_finance.render_products_page(guided)
-
 elif page == "🛒 Orders":
   ops_finance.render_orders_page(guided)
-
 elif page == "💰 Money & Profit":
   ops_finance.render_profit_page(guided)
-
 elif page == "🧾 Expenses":
   ops_finance.render_expenses_page(guided)
-
 elif page == "🔍 Competitor Research":
-  ui_theme.page_banner(
-      "🔍 Competitor Research & Sourcing",
-      "Analyze competitor product links, generate marketplace listings, and"
-      " draft factory quote requests.",
-      guided,
-  )
   tools.render_product_spy(api_key)
-
 elif page == "🚀 Business Studio":
-  ui_theme.page_banner(
-      "🚀 AI Business Creation Studio",
-      "Turn an idea into a brand identity, color palette, business plan, and"
-      " step-by-step launch checklist.",
-      guided,
-  )
   tools.render_business_studio(api_key)
-
 elif page == "🎬 AI Video Studio":
-  ui_theme.page_banner(
-      "🎬 AI Video & Presenter Studio",
-      "Upload a product photo, customize your presenter and voice, select a"
-      " script, and generate video ads.",
-      guided,
-  )
   video_studio.render_video_studio(api_key)
-
 elif page == "📑 Help & Resources":
-  ui_theme.page_banner(
-      "📑 Help, Admin Docs, Billing & AI Advisor",
-      "Manage your subscription tier, generate contract templates, get"
-      " contextual business advice, and review your quick-start guide.",
-      guided,
-  )
   billing.render_billing_panel()
   st.divider()
   with st.expander("📘 First-Day Quick-Start Guide", expanded=False):
     st.markdown(
-        "1. **Add Your API Key:** Open **Settings & Appearance** in the left"
-        " sidebar and paste your free Google AI Studio key.\n"
+        "1. **Add Your API Key:** Click **⚙️ Workspace** in the top-right"
+        " corner and paste your Google AI Studio key.\n"
         "2. **Research & Validate:** Use **Competitor Research** to inspect"
         " pricing, flaws, and margins.\n"
         "3. **Build Your Catalog:** Add your products in **Products** (edit"
@@ -277,4 +305,3 @@ elif page == "📑 Help & Resources":
         "4. **Track Sales & Costs:** Record sales in **Orders** and costs in"
         " **Expenses**—your **Dashboard** updates automatically."
     )
-  tools.render_docs_advisor(api_key)
