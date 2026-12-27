@@ -1,198 +1,280 @@
+import auth_db
+import billing
+import ops_finance
 import pandas as pd
 import streamlit as st
 import tools
+import ui_theme
 import video_studio
 
-st.set_page_config(page_title="CommerceOS", page_icon="💠", layout="wide")
-
-PAGES = (
-    "Home",
-    "Business Studio",
-    "Product Spy & RFQ",
-    "AI Video & Ads",
-    "Operations",
-    "Finance",
-    "Docs & Advisor",
+st.set_page_config(
+    page_title="CommerceOS — Business Operating System",
+    page_icon="💠",
+    layout="wide",
+    initial_sidebar_state="expanded",
 )
 
-if "page" not in st.session_state:
-  st.session_state.page = "Home"
+ops_finance.init_ops_finance_state()
+billing.init_billing_state()
+
+if "nav_page" not in st.session_state:
+  st.session_state.nav_page = "📊 Dashboard"
 if "theme" not in st.session_state:
   st.session_state.theme = "Light"
+if "guided_mode" not in st.session_state:
+  st.session_state.guided_mode = True
+if "api_key" not in st.session_state:
+  st.session_state.api_key = ""
 if "profile" not in st.session_state:
   st.session_state.profile = {
       "name": "",
       "niche": "",
-      "channels": list(("Shopify", "Amazon")),
+      "channels": ["Shopify", "Amazon"],
       "audience": "",
   }
-if "products" not in st.session_state:
-  st.session_state.products = pd.DataFrame(
-      columns=("SKU", "Product", "Channel", "Price", "Cost", "Stock")
-  )
-if "orders" not in st.session_state:
-  st.session_state.orders = pd.DataFrame(
-      columns=("Date", "Order_ID", "Channel", "Product", "Revenue", "Status")
-  )
-if "expenses" not in st.session_state:
-  st.session_state.expenses = pd.DataFrame(
-      columns=("Date", "Category", "SKU", "Amount", "Notes")
-  )
-if "gallery" not in st.session_state:
-  st.session_state.gallery = list()
 
+ui_theme.apply_square_executive_theme(st.session_state.theme)
 
-def go(target):
-  st.session_state.page = target
+# --- AUTHENTICATION GATE (SUPABASE) ---
+if not auth_db.render_auth_gate():
+  st.stop()
 
+# Auto-sync user workspace to Supabase on every interaction
+auth_db.save_user_workspace()
 
-def set_theme(mode):
-  if mode == "Dark":
-    bg, card, txt, brd, acc = (
-        "#0b0f19",
-        "#131a2a",
-        "#f9fafb",
-        "#1f2937",
-        "#10b981",
-    )
-  else:
-    bg, card, txt, brd, acc = (
-        "#f6f7f9",
-        "#ffffff",
-        "#111827",
-        "#e5e7eb",
-        "#047857",
-    )
-  st.markdown(
-      f"""<style>
-      .stApp {{ background:{bg} !important; color:{txt} !important; }}
-      .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4 {{ color:{txt} !important; }}
-      section[data-testid="stSidebar"] {{ background:{card} !important; border-right:1px solid {brd}; }}
-      div[data-testid="stMetric"] {{ background:{card} !important; border:1px solid {brd} !important; border-radius:12px; padding:12px; }}
-      div[data-testid="stMetricValue"] > div {{ color:{acc} !important; font-weight:800 !important; }}
-      .stButton > button {{ background:{card} !important; color:{txt} !important; border:1px solid {brd} !important; border-radius:10px !important; padding:14px !important; font-weight:600 !important; }}
-      .stButton > button:hover {{ border-color:{acc} !important; }}
-      </style>""",
-      unsafe_allow_html=True,
-  )
+def go_to(target):
+  st.session_state.nav_page = target
 
+PRIMARY_NAV = (
+    "📊 Dashboard",
+    "📦 Products",
+    "🛒 Orders",
+    "💰 Money & Profit",
+    "🧾 Expenses",
+    "🔍 Competitor Research",
+    "🚀 Business Studio",
+    "🎬 AI Video Studio",
+)
+SECONDARY_NAV = ("📑 Help & Resources",)
 
 with st.sidebar:
-  st.markdown("## 💠 CommerceOS")
-  st.session_state.page = st.radio(
-      "Workspace", PAGES, index=PAGES.index(st.session_state.page)
+  brand_disp = st.session_state.profile["name"] or "CommerceOS"
+  st.markdown(f"## 💠 {brand_disp}")
+  if st.session_state.get("auth_user"):
+    st.caption(
+        f"🟢 {st.session_state.auth_user.email} •"
+        f" **{st.session_state.user_plan}**"
+    )
+  else:
+    st.caption("Simple on the surface. Powerful underneath.")
+
+  st.session_state.nav_page = st.radio(
+      "Main Workspace",
+      PRIMARY_NAV + SECONDARY_NAV,
+      index=(PRIMARY_NAV + SECONDARY_NAV).index(st.session_state.nav_page),
+      label_visibility="collapsed",
   )
+
   st.divider()
-  st.session_state.theme = st.selectbox(
-      "🎨 Theme",
-      ("Light", "Dark"),
-      index=("Light", "Dark").index(st.session_state.theme),
-  )
-  set_theme(st.session_state.theme)
-  api_key = st.text_input("🔑 Gemini API Key", type="password").strip()
-  st.success("AI Armed") if api_key else st.info("Paste Gemini key above")
-  with st.expander("🏢 Business Profile"):
+  with st.expander("⚙️ Settings & Appearance", expanded=False):
+    st.session_state.theme = st.selectbox(
+        "Color Theme",
+        ("Light", "Dark"),
+        index=("Light", "Dark").index(st.session_state.theme),
+    )
+    st.session_state.guided_mode = st.toggle(
+        "Beginner Guided Tips",
+        value=st.session_state.guided_mode,
+        help="Shows helpful descriptions and tips under page titles.",
+    )
+    st.session_state.api_key = st.text_input(
+        "Google AI Studio Key",
+        value=st.session_state.api_key,
+        type="password",
+        placeholder="Paste key...",
+    ).strip()
+    st.caption(
+        "🟢 AI Connected" if st.session_state.api_key else "⚪ Add key to enable AI"
+    )
+    if st.session_state.get("auth_user"):
+      if st.button("🚪 Sign Out", use_container_width=True):
+        st.session_state.auth_user = None
+        st.session_state.products = []
+        st.session_state.orders = []
+        st.session_state.expenses = []
+        st.rerun()
+
+  with st.expander("🏢 Business Profile", expanded=False):
     bp = st.session_state.profile
     bp["name"] = st.text_input("Brand Name", bp["name"])
-    bp["niche"] = st.text_input("Niche", bp["niche"])
+    bp["niche"] = st.text_input("Niche / Category", bp["niche"])
     bp["audience"] = st.text_input("Target Buyer", bp["audience"])
 
-page = st.session_state.page
-st.markdown(
-    f"### 💠 {st.session_state.profile['name'] or 'CommerceOS'} — {page}"
-)
+guided = st.session_state.guided_mode
+api_key = st.session_state.api_key
+page = st.session_state.nav_page
 
-if page == "Home":
-  ords = st.session_state.orders
-  exps = st.session_state.expenses
-  prods = st.session_state.products
-  rev = float(ords["Revenue"].sum()) if not ords.empty else 0.0
-  exp = float(exps["Amount"].sum()) if not exps.empty else 0.0
-  pend = int((ords["Status"] == "Pending").sum()) if not ords.empty else 0
-  stk = int(prods["Stock"].sum()) if not prods.empty else 0
-
-  k1, k2, k3, k4, k5 = st.columns(5)
-  k1.metric("Total Revenue", f"${rev:,.2f}")
-  k2.metric("Total Expenses", f"${exp:,.2f}")
-  k3.metric("Net Profit", f"${rev - exp:,.2f}")
-  k4.metric("Pending Orders", f"{pend}")
-  k5.metric("Inventory Units", f"{stk:,}")
-
-  st.markdown("#### Run your business (Click any tool to open)")
-  c1, c2, c3 = st.columns(3)
-  c1.button(
-      "🚀 Business Studio — Ideas & Launch Plan",
-      on_click=go,
-      args=("Business Studio",),
-      use_container_width=True,
-  )
-  c2.button(
-      "🔍 Product Spy & RFQ — Links & Quotes",
-      on_click=go,
-      args=("Product Spy & RFQ",),
-      use_container_width=True,
-  )
-  c3.button(
-      "📦 Operations — SKUs & Multi-Channel Orders",
-      on_click=go,
-      args=("Operations",),
-      use_container_width=True,
+# ==========================================
+# 1. SQUARE-BOX BENTO DASHBOARD
+# ==========================================
+if page == "📊 Dashboard":
+  ui_theme.page_banner(
+      "📊 Business Command Centre",
+      "Your real-time overview of revenue, net profit, inventory health, and"
+      " recommended next steps.",
+      guided,
   )
 
-  c4, c5, c6 = st.columns(3)
-  c4.button(
-      "🎬 AI Video & Ads — Hooks & Scripts",
-      on_click=go,
-      args=("AI Video & Ads",),
-      use_container_width=True,
-  )
-  c5.button(
-      "💰 Finance — Profit Calculator & Ledger",
-      on_click=go,
-      args=("Finance",),
-      use_container_width=True,
-  )
-  c6.button(
-      "📑 Docs & Advisor — Contracts & AI Help",
-      on_click=go,
-      args=("Docs & Advisor",),
-      use_container_width=True,
+  active_ords = [
+      o for o in st.session_state.orders if o.get("status") != "Returned"
+  ]
+  rev = sum(o.get("revenue", 0.0) for o in active_ords)
+  cogs = sum(o.get("cogs", 0.0) for o in active_ords)
+  opex = sum(e.get("amount", 0.0) for e in st.session_state.expenses)
+  net = rev - cogs - opex
+  margin_pct = (net / rev * 100) if rev > 0 else 0.0
+  pend = sum(1 for o in st.session_state.orders if o.get("status") == "Pending")
+  stk = sum(p.get("stock", 0) for p in st.session_state.products)
+
+  k1, k2, k3, k4 = st.columns(4)
+  k1.metric("Total Revenue", f"${rev:,.2f}", f"{len(active_ords)} orders")
+  k2.metric("Estimated Net Profit", f"${net:,.2f}", f"{margin_pct:.1f}% margin")
+  k3.metric("Total Orders", f"{len(st.session_state.orders)}", f"{pend} pending")
+  k4.metric(
+      "Active Products",
+      f"{len(st.session_state.products)}",
+      f"{stk:,} units in stock",
   )
 
-  st.divider()
-  st.markdown("#### Product photo gallery")
-  g1, g2 = st.columns((1, 2))
-  with g1:
-    files = st.file_uploader(
-        "Upload Product Photos",
-        type=("png", "jpg", "jpeg", "webp"),
-        accept_multiple_files=True,
-    )
-    if files:
-      for f in files:
-        if not any(x["name"] == f.name for x in st.session_state.gallery):
-          st.session_state.gallery.append(
-              {"name": f.name, "bytes": f.getvalue()}
-          )
-  with g2:
-    if st.session_state.gallery:
-      cols = st.columns(3)
-      for i, item in enumerate(st.session_state.gallery):
-        cols[i % 3].image(
-            item["bytes"], caption=item["name"], use_container_width=True
+  st.write("")
+  bento_left, bento_right = st.columns((1.7, 1))
+
+  with bento_left:
+    with st.container(border=True):
+      st.markdown("#### 📈 Revenue vs. Costs Breakdown")
+      if rev > 0 or (cogs + opex) > 0:
+        chart_df = pd.DataFrame(
+            {"USD ($)": (rev, cogs + opex, max(net, 0.0))},
+            index=("Total Revenue", "Total Costs", "Net Profit"),
         )
-    else:
-      st.info("Upload product shots on the left to build your visual library.")
+        st.bar_chart(chart_df, height=230)
+      else:
+        st.info(
+            "No financial activity recorded yet. Add a product and record an"
+            " order to see live revenue and profit charts."
+        )
 
-elif page == "Business Studio":
-  tools.render_business_studio(api_key)
-elif page == "Product Spy & RFQ":
+    with st.container(border=True):
+      st.markdown("#### ⚡ Recommended Next Actions")
+      a1, a2, a3 = st.columns(3)
+      a1.button(
+          "📦 Add Products",
+          on_click=go_to,
+          args=("📦 Products",),
+          use_container_width=True,
+      )
+      a2.button(
+          "🔍 Research Competitors",
+          on_click=go_to,
+          args=("🔍 Competitor Research",),
+          use_container_width=True,
+      )
+      a3.button(
+          "🎬 Create Video Ad",
+          on_click=go_to,
+          args=("🎬 AI Video Studio",),
+          use_container_width=True,
+      )
+
+  with bento_right:
+    with st.container(border=True):
+      st.markdown("#### ⚠️ Low-Stock & Business Alerts")
+      low_items = [
+          p for p in st.session_state.products if p.get("stock", 0) <= 15
+      ]
+      if not st.session_state.products:
+        st.caption(
+            "Step 1: Add your first SKU in **Products** to start tracking"
+            " inventory."
+        )
+      elif low_items:
+        for item in low_items:
+          st.warning(
+              f"**{item['sku']}** ({item['name']}) — only"
+              f" **{item['stock']}** left"
+          )
+      else:
+        st.success("All catalog SKUs are above low-stock thresholds.")
+
+    with st.container(border=True):
+      st.markdown("#### 🛒 Recent Orders")
+      if st.session_state.orders:
+        rec_df = pd.DataFrame(st.session_state.orders).tail(5)
+        st.dataframe(
+            rec_df[["ref", "product", "revenue", "status"]],
+            use_container_width=True,
+            hide_index=True,
+        )
+      else:
+        st.caption("No customer orders recorded yet.")
+
+elif page == "📦 Products":
+  ops_finance.render_products_page(guided)
+
+elif page == "🛒 Orders":
+  ops_finance.render_orders_page(guided)
+
+elif page == "💰 Money & Profit":
+  ops_finance.render_profit_page(guided)
+
+elif page == "🧾 Expenses":
+  ops_finance.render_expenses_page(guided)
+
+elif page == "🔍 Competitor Research":
+  ui_theme.page_banner(
+      "🔍 Competitor Research & Sourcing",
+      "Analyze competitor product links, generate marketplace listings, and"
+      " draft factory quote requests.",
+      guided,
+  )
   tools.render_product_spy(api_key)
-elif page == "AI Video & Ads":
+
+elif page == "🚀 Business Studio":
+  ui_theme.page_banner(
+      "🚀 AI Business Creation Studio",
+      "Turn an idea into a brand identity, color palette, business plan, and"
+      " step-by-step launch checklist.",
+      guided,
+  )
+  tools.render_business_studio(api_key)
+
+elif page == "🎬 AI Video Studio":
+  ui_theme.page_banner(
+      "🎬 AI Video & Presenter Studio",
+      "Upload a product photo, customize your presenter and voice, select a"
+      " script, and generate video ads.",
+      guided,
+  )
   video_studio.render_video_studio(api_key)
-elif page == "Operations":
-  tools.render_operations()
-elif page == "Finance":
-  tools.render_finance()
-elif page == "Docs & Advisor":
+
+elif page == "📑 Help & Resources":
+  ui_theme.page_banner(
+      "📑 Help, Admin Docs, Billing & AI Advisor",
+      "Manage your subscription tier, generate contract templates, get"
+      " contextual business advice, and review your quick-start guide.",
+      guided,
+  )
+  billing.render_billing_panel()
+  st.divider()
+  with st.expander("📘 First-Day Quick-Start Guide", expanded=False):
+    st.markdown(
+        "1. **Add Your API Key:** Open **Settings & Appearance** in the left"
+        " sidebar and paste your free Google AI Studio key.\n"
+        "2. **Research & Validate:** Use **Competitor Research** to inspect"
+        " pricing, flaws, and margins.\n"
+        "3. **Build Your Catalog:** Add your products in **Products** (edit"
+        " prices/costs anytime via the `⋮` menu).\n"
+        "4. **Track Sales & Costs:** Record sales in **Orders** and costs in"
+        " **Expenses**—your **Dashboard** updates automatically."
+    )
   tools.render_docs_advisor(api_key)
