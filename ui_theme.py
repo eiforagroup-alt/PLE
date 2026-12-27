@@ -15,7 +15,7 @@ def apply_bubble_theme(mode: str):
   else:
     bg = "#F1F5F9"
     card = "#FFFFFF"
-    inp = "#F8FAFC"
+    inp = "#FFFFFF"
     txt = "#0F172A"
     sub = "#475569"
     brd = "#CBD5E1"
@@ -38,8 +38,8 @@ def apply_bubble_theme(mode: str):
           display: none !important;
       }}
       .block-container {{
-          padding-top: 1.2rem !important;
-          padding-bottom: 2rem !important;
+          padding-top: 2.6rem !important;
+          padding-bottom: 2.5rem !important;
           max-width: 1220px !important;
       }}
 
@@ -55,25 +55,36 @@ def apply_bubble_theme(mode: str):
           color: {sub} !important;
       }}
 
-      /* Force All Inputs, Selectboxes, Popovers & Dropdowns to Match Active Theme */
-      [data-baseweb="input"], [data-baseweb="input"] *,
-      [data-baseweb="base-input"], [data-baseweb="base-input"] *,
-      [data-baseweb="select"] > div, [data-baseweb="select"] span,
-      textarea, [data-testid="stPopoverBody"], [data-testid="stPopoverBody"] > div,
-      ul[data-baseweb="menu"], ul[data-baseweb="menu"] li {{
+      /* Force Every Layer of Inputs, Selectboxes, Popovers & Dropdowns to Match Theme */
+      [data-testid="stTextInput"] div,
+      [data-testid="stNumberInput"] div,
+      [data-testid="stSelectbox"] div,
+      [data-testid="stTextArea"] div,
+      [data-baseweb="input"],
+      [data-baseweb="input"] > div,
+      [data-baseweb="base-input"],
+      [data-baseweb="select"] > div,
+      [data-testid="stPopoverBody"],
+      [data-testid="stPopoverBody"] > div,
+      ul[data-baseweb="menu"],
+      ul[data-baseweb="menu"] li {{
           background-color: {inp} !important;
           color: {txt} !important;
-          -webkit-text-fill-color: {txt} !important;
           border-color: {brd} !important;
       }}
       [data-baseweb="input"] > div, [data-baseweb="select"] > div, textarea {{
           border: 1px solid {brd} !important;
           border-radius: 14px !important;
       }}
+      input, textarea, [data-baseweb="select"] span {{
+          background-color: transparent !important;
+          color: {txt} !important;
+          -webkit-text-fill-color: {txt} !important;
+      }}
 
       /* Alert / Info / Warning Boxes */
       [data-testid="stAlert"], [data-testid="stAlert"] > div {{
-          background-color: {inp} !important;
+          background-color: {card} !important;
           color: {txt} !important;
           border: 1px solid {brd} !important;
           border-radius: 14px !important;
