@@ -33,15 +33,23 @@ SECONDARY_SECTIONS = (
 )
 ALL_SECTIONS = PRIMARY_SECTIONS + SECONDARY_SECTIONS
 
-if "nav_page" not in st.session_state or st.session_state.nav_page not in ALL_SECTIONS:
+if (
+    "nav_page" not in st.session_state
+    or st.session_state.nav_page not in ALL_SECTIONS
+):
   st.session_state.nav_page = "📊 Dashboard"
-if "theme" not in st.session_state:
+if "theme" not in st.session_state or st.session_state.theme not in (
+    "Dark",
+    "Light",
+):
   st.session_state.theme = "Dark"
 if "guided_mode" not in st.session_state:
   st.session_state.guided_mode = True
 if "api_key" not in st.session_state:
   st.session_state.api_key = ""
-if "profile" not in st.session_state:
+if "profile" not in st.session_state or not isinstance(
+    st.session_state.profile, dict
+):
   st.session_state.profile = {
       "name": "",
       "niche": "",
@@ -54,15 +62,19 @@ ui_theme.apply_theme(st.session_state.theme)
 if not auth_db.render_auth_gate():
   st.stop()
 
-auth_db.save_user_workspace()
 
 def go_to(target: str):
   if target in ALL_SECTIONS:
     st.session_state.nav_page = target
 
+
+def sync_settings_theme():
+  st.session_state.theme = st.session_state.settings_theme_select
+
+
 # --- RESPONSIVE COLLAPSIBLE LEFT SIDEBAR ---
 with st.sidebar:
-  brand_name = st.session_state.profile["name"] or "CommerceOS"
+  brand_name = st.session_state.profile.get("name") or "CommerceOS"
   st.markdown(f"## 💠 {brand_name}")
   if st.session_state.get("auth_user"):
     st.caption(f"🟢 {st.session_state.auth_user.email}")
@@ -71,22 +83,19 @@ with st.sidebar:
 
   st.divider()
   st.caption("MAIN WORKSPACE")
-  st.session_state.nav_page = st.radio(
+  st.radio(
       "Navigation",
       ALL_SECTIONS,
-      index=ALL_SECTIONS.index(st.session_state.nav_page),
+      key="nav_page",
       label_visibility="collapsed",
   )
 
   st.divider()
-  selected_theme = st.selectbox(
+  st.selectbox(
       "🎨 Theme Mode",
       ("Dark", "Light"),
-      index=("Dark", "Light").index(st.session_state.theme),
+      key="theme",
   )
-  if selected_theme != st.session_state.theme:
-    st.session_state.theme = selected_theme
-    st.rerun()
 
   if st.session_state.get("auth_user"):
     if st.button("🚪 Sign Out", use_container_width=True):
@@ -106,26 +115,31 @@ page = st.session_state.nav_page
 if page == "📊 Dashboard":
   ui_theme.page_header(
       "📊 Business Overview",
-      "Track your revenue, net profit, order activity, and stock alerts in one place.",
+      "Track your revenue, net profit, order activity, and stock alerts in one"
+      " place.",
       guided,
   )
 
   active_ords = list(
       o for o in st.session_state.orders if o.get("status") != "Returned"
   )
-  rev = sum(o.get("revenue", 0.0) for o in active_ords)
-  cogs = sum(o.get("cogs", 0.0) for o in active_ords)
-  opex = sum(e.get("amount", 0.0) for e in st.session_state.expenses)
+  rev = sum(float(o.get("revenue", 0.0)) for o in active_ords)
+  cogs = sum(float(o.get("cogs", 0.0)) for o in active_ords)
+  opex = sum(float(e.get("amount", 0.0)) for e in st.session_state.expenses)
   net = rev - cogs - opex
   margin_pct = (net / rev * 100) if rev > 0 else 0.0
   pend = sum(1 for o in st.session_state.orders if o.get("status") == "Pending")
-  stk = sum(p.get("stock", 0) for p in st.session_state.products)
+  stk = sum(int(p.get("stock", 0)) for p in st.session_state.products)
 
   k1, k2, k3, k4 = st.columns(4)
   k1.metric("Total Revenue", f"${rev:,.2f}", f"{len(active_ords)} active orders")
   k2.metric("Estimated Net Profit", f"${net:,.2f}", f"{margin_pct:.1f}% margin")
   k3.metric("Total Orders", f"{len(st.session_state.orders)}", f"{pend} pending")
-  k4.metric("Active Products", f"{len(st.session_state.products)}", f"{stk:,} units in stock")
+  k4.metric(
+      "Active Products",
+      f"{len(st.session_state.products)}",
+      f"{stk:,} units in stock",
+  )
 
   st.write("")
   bento_left, bento_right = st.columns((1.65, 1))
@@ -141,28 +155,49 @@ if page == "📊 Dashboard":
         st.bar_chart(chart_df, height=240)
       else:
         st.info(
-            "Your revenue and profit chart will appear automatically once you add a"
-            " product in **Products** and log your first sale in **Orders**."
+            "Your revenue and profit chart will appear automatically once you"
+            " add a product in **Products** and log your first sale in"
+            " **Orders**."
         )
 
     with st.container(border=True):
       st.markdown("#### ⚡ Recommended Next Actions")
       a1, a2, a3 = st.columns(3)
-      a1.button("📦 Manage Products", on_click=go_to, args=("📦 Products",), use_container_width=True)
-      a2.button("🛒 Record an Order", on_click=go_to, args=("🛒 Orders",), use_container_width=True)
-      a3.button("🔍 Research Competitors", on_click=go_to, args=("🔍 Competitor Research",), use_container_width=True)
+      a1.button(
+          "📦 Manage Products",
+          on_click=go_to,
+          args=("📦 Products",),
+          use_container_width=True,
+      )
+      a2.button(
+          "🛒 Record an Order",
+          on_click=go_to,
+          args=("🛒 Orders",),
+          use_container_width=True,
+      )
+      a3.button(
+          "🔍 Research Competitors",
+          on_click=go_to,
+          args=("🔍 Competitor Research",),
+          use_container_width=True,
+      )
 
   with bento_right:
     with st.container(border=True):
       st.markdown("#### ⚠️ Low-Stock & Business Alerts")
       low_items = list(
-          p for p in st.session_state.products if p.get("stock", 0) <= 15
+          p for p in st.session_state.products if int(p.get("stock", 0)) <= 15
       )
       if not st.session_state.products:
-        st.caption("No products added yet. Open **Products** to add your first SKU.")
+        st.caption(
+            "No products added yet. Open **Products** to add your first SKU."
+        )
       elif low_items:
         for item in low_items:
-          st.warning(f"**{item['sku']}** ({item['name']}) — only **{item['stock']}** left")
+          st.warning(
+              f"**{item['sku']}** ({item['name']}) — only"
+              f" **{item['stock']}** left"
+          )
       else:
         st.success("All catalog products have healthy stock levels.")
 
@@ -196,7 +231,8 @@ elif page == "🧾 Expenses":
 elif page == "🔍 Competitor Research":
   ui_theme.page_header(
       "🔍 Competitor Research",
-      "Analyze competitor listings, generate product copy, and draft supplier quotes.",
+      "Analyze competitor listings, generate product copy, and draft supplier"
+      " quotes.",
       guided,
   )
   tools.render_product_spy(api_key)
@@ -204,7 +240,8 @@ elif page == "🔍 Competitor Research":
 elif page == "🚀 Business Studio":
   ui_theme.page_header(
       "🚀 Business Studio",
-      "Generate brand names, color palettes, business plans, and launch checklists.",
+      "Generate brand names, color palettes, business plans, and launch"
+      " checklists.",
       guided,
   )
   tools.render_business_studio(api_key)
@@ -212,7 +249,8 @@ elif page == "🚀 Business Studio":
 elif page == "🎬 AI Video Studio":
   ui_theme.page_header(
       "🎬 AI Video Studio",
-      "Upload a product photo, customize your presenter and voice, and create video ads.",
+      "Upload a product photo, customize your presenter and voice, and create"
+      " video ads.",
       guided,
   )
   video_studio.render_video_studio(api_key)
@@ -223,15 +261,20 @@ elif page == "🎬 AI Video Studio":
 elif page == "📑 Help & Resources":
   ui_theme.page_header(
       "📑 Help & Resources",
-      "Review the quick-start guide, manage your plan, and generate business documents.",
+      "Review the quick-start guide, manage your plan, and generate business"
+      " documents.",
       guided,
   )
   with st.expander("📘 Beginner Quick-Start Guide", expanded=True):
     st.markdown(
-        "1. **Connect AI (Optional):** Open **Settings** in the left sidebar and paste your free Google AI Studio key.\n"
-        "2. **Add Your Products:** Go to **Products** to enter your items, retail prices, and unit costs.\n"
-        "3. **Record Sales & Costs:** Log customer sales in **Orders** and business bills in **Expenses**.\n"
-        "4. **Monitor Profit:** Check **Dashboard** and **Money & Profit** anytime to see real-time margins."
+        "1. **Connect AI (Optional):** Open **Settings** in the left sidebar"
+        " and paste your free Google AI Studio key.\n"
+        "2. **Add Your Products:** Go to **Products** to enter your items,"
+        " retail prices, and unit costs.\n"
+        "3. **Record Sales & Costs:** Log customer sales in **Orders** and"
+        " business bills in **Expenses**.\n"
+        "4. **Monitor Profit:** Check **Dashboard** and **Money & Profit**"
+        " anytime to see real-time margins."
     )
   billing.render_billing_panel()
   st.divider()
@@ -240,21 +283,21 @@ elif page == "📑 Help & Resources":
 elif page == "⚙️ Settings":
   ui_theme.page_header(
       "⚙️ Workspace Settings",
-      "Customize your appearance theme, guided tips, AI key, and business profile.",
+      "Customize your appearance theme, guided tips, AI key, and business"
+      " profile.",
       guided,
   )
   c1, c2 = st.columns(2)
   with c1:
     with st.container(border=True):
       st.markdown("#### 🎨 Appearance & Guidance")
-      new_theme = st.selectbox(
+      st.selectbox(
           "Theme Preference",
           ("Dark", "Light"),
           index=("Dark", "Light").index(st.session_state.theme),
+          key="settings_theme_select",
+          on_change=sync_settings_theme,
       )
-      if new_theme != st.session_state.theme:
-        st.session_state.theme = new_theme
-        st.rerun()
 
       st.session_state.guided_mode = st.toggle(
           "Beginner Guided Descriptions",
@@ -267,12 +310,26 @@ elif page == "⚙️ Settings":
           type="password",
           placeholder="Paste your Gemini API key...",
       ).strip()
-      st.caption("🟢 AI Connected" if st.session_state.api_key else "⚪ Paste key to enable AI tools")
+      st.caption(
+          "🟢 AI Connected"
+          if st.session_state.api_key
+          else "⚪ Paste key to enable AI tools"
+      )
 
   with c2:
     with st.container(border=True):
       st.markdown("#### 🏢 Business Profile")
       bp = st.session_state.profile
-      bp["name"] = st.text_input("Brand / Store Name", bp["name"], placeholder="e.g., Apex Home Co.")
-      bp["niche"] = st.text_input("Niche / Category", bp["niche"], placeholder="e.g., Ergonomic desk accessories")
-      bp["audience"] = st.text_input("Target Customer", bp["audience"], placeholder="e.g., Remote professionals")
+      bp["name"] = st.text_input(
+          "Brand / Store Name",
+          bp.get("name", ""),
+          placeholder="e.g., Apex Home Co.",
+      )
+      bp["niche"] = st.text_input(
+          "Niche / Category",
+          bp.get("niche", ""),
+          placeholder="e.g., Ergonomic desk accessories",
+      )
+      bp["audience"] = st.text_input(
+          "Target Customer",
+          bp.get("audience", ""),
