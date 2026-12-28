@@ -1,33 +1,49 @@
+import auth_db
 import pandas as pd
 import streamlit as st
+import ui_theme
+
+
+def _normalize_records(raw, kind: str) -> list:
+  if raw is None:
+    return list()
+  if isinstance(raw, pd.DataFrame):
+    records = raw.to_dict(orient="records")
+  elif isinstance(raw, list):
+    records = list(raw)
+  else:
+    return list()
+
+  cleaned = list()
+  for r in records:
+    if not isinstance(r, dict):
+      continue
+    if kind == "expenses":
+      desc = str(r.get("description") or r.get("Notes") or r.get("Description") or "Expense").strip()
+      cat = str(r.get("category") or r.get("Category") or "Other").strip()
+      try:
+        amt = float(r.get("amount") if r.get("amount") is not None else r.get("Amount", 0.0))
+      except (TypeError, ValueError):
+        amt = 0.0
+      cleaned.append({"description": desc, "category": cat, "amount": amt})
+    else:
+      cleaned.append(r)
+  return cleaned
+
 
 def init_ops_finance_state():
-  if "products" not in st.session_state:
-    st.session_state.products = []
-  if "orders" not in st.session_state:
-    st.session_state.orders = []
-  if "expenses" not in st.session_state:
-    st.session_state.expenses = []
+  st.session_state.products = _normalize_records(st.session_state.get("products"), "products")
+  st.session_state.orders = _normalize_records(st.session_state.get("orders"), "orders")
+  st.session_state.expenses = _normalize_records(st.session_state.get("expenses"), "expenses")
   if "editing_sku" not in st.session_state:
     st.session_state.editing_sku = None
   if "confirm_delete_sku" not in st.session_state:
     st.session_state.confirm_delete_sku = None
 
-def _header(title: str, subtitle: str, guided: bool):
-  sub = f"<p style='margin:2px 0 0 0; opacity:0.75; font-size:0.88rem;'>{subtitle}</p>" if guided else ""
-  st.markdown(
-      f"<div style='border-left:3px solid #059669; padding:4px 0 4px 12px; margin-bottom:14px;'>"
-      f"<h3 style='margin:0; font-size:1.25rem;'>{title}</h3>{sub}</div>",
-      unsafe_allow_html=True,
-  )
 
 def render_products_page(guided: bool = True):
   init_ops_finance_state()
-  _header(
-      "📦 Products & Inventory Catalog",
-      "Add physical or digital SKUs, monitor stock, and update prices or costs via the ⋮ menu.",
-      guided,
-  )
+  ui_theme.page_header("📦 Products & Inventory Catalog", "Add physical or digital SKUs, monitor stock, and update prices or costs via the ⋮ menu.", guided)
 
   left_form, right_table = st.columns((1, 2.2))
 
@@ -59,6 +75,7 @@ def render_products_page(guided: bool = True):
                 "margin": round(margin, 1),
                 "stock": int(stock),
             })
+            auth_db.save_user_workspace()
             st.rerun()
 
   with right_table:
@@ -81,12 +98,12 @@ def render_products_page(guided: bool = True):
       for idx, item in enumerate(st.session_state.products):
         r1, r2, r3, r4, r5, r6, r7 = st.columns((1.1, 2.2, 1.1, 1.0, 1.0, 1.0, 0.6))
         r1.write(item["sku"])
-        badge = " ⚠️" if item["stock"] <= 15 else ""
+        badge = " ⚠️" if int(item.get("stock", 0)) <= 15 else ""
         r2.write(f"{item['name']} ({item['stock']}{badge})")
         r3.write(item["channel"])
-        r4.write(f"${item['price']:,.2f}")
-        r5.write(f"${item['cost']:,.2f}")
-        r6.write(f"{item['margin']:.1f}%")
+        r4.write(f"${float(item['price']):,.2f}")
+        r5.write(f"${float(item['cost']):,.2f}")
+        r6.write(f"{float(item['margin']):.1f}%")
 
         with r7.popover("⋮"):
           if st.button("✏️ Edit", key=f"ed_{item['sku']}", use_container_width=True):
@@ -104,6 +121,7 @@ def render_products_page(guided: bool = True):
           if dc1.button("Yes, Delete", key=f"yd_{idx}", use_container_width=True):
             st.session_state.products.pop(idx)
             st.session_state.confirm_delete_sku = None
+            auth_db.save_user_workspace()
             st.rerun()
           if dc2.button("Cancel", key=f"nd_{idx}", use_container_width=True):
             st.session_state.confirm_delete_sku = None
@@ -133,18 +151,16 @@ def render_products_page(guided: bool = True):
               st.session_state.products[idx]["stock"] = int(new_stock)
               st.session_state.products[idx]["margin"] = round(prev_m, 1)
               st.session_state.editing_sku = None
+              auth_db.save_user_workspace()
               st.rerun()
             if b2.button("Cancel", key=f"cn_{idx}", use_container_width=True):
               st.session_state.editing_sku = None
               st.rerun()
 
+
 def render_orders_page(guided: bool = True):
   init_ops_finance_state()
-  _header(
-      "🛒 Multi-Channel Orders",
-      "Record customer orders across any platform. Revenue, COGS, and stock update automatically.",
-      guided,
-  )
+  ui_theme.page_header("🛒 Multi-Channel Orders", "Record customer orders across any platform. Revenue, COGS, and stock update automatically.", guided)
 
   if not st.session_state.products:
     st.warning("Add at least one product in **Products** before recording customer orders.")
@@ -155,20 +171,20 @@ def render_orders_page(guided: bool = True):
     with st.container(border=True):
       st.markdown("**➕ Log Customer Order**")
       with st.form("record_order_form", clear_on_submit=True):
-        sku_opts = tuple(f"{p['sku']} - {p['name']}" for p in st.session_state.products)
+        sku_opts = tuple(f"{p['sku']} | {p['name']}" for p in st.session_state.products)
         sel = st.selectbox("Product Sold", sku_opts)
         qty = st.number_input("Units Sold", min_value=1, value=1, step=1)
         status = st.selectbox("Status", ("Completed", "Pending", "Shipped", "Returned"))
         ref = st.text_input("Order Ref", placeholder="e.g., #1042")
 
         if st.form_submit_button("Record Order", use_container_width=True):
-          chosen_sku = sel.split(" - ")[0]
+          chosen_sku = sel.split(" | ")[0]
           for p in st.session_state.products:
             if p["sku"] == chosen_sku:
-              rev = round(p["price"] * qty, 2)
-              cogs = round(p["cost"] * qty, 2)
+              rev = round(float(p["price"]) * qty, 2)
+              cogs = round(float(p["cost"]) * qty, 2)
               if status != "Returned":
-                p["stock"] = max(0, p["stock"] - int(qty))
+                p["stock"] = max(0, int(p["stock"]) - int(qty))
               st.session_state.orders.append({
                   "ref": ref.strip() or f"ORD-{len(st.session_state.orders) + 1001}",
                   "sku": chosen_sku,
@@ -179,6 +195,7 @@ def render_orders_page(guided: bool = True):
                   "cogs": cogs,
                   "status": status,
               })
+              auth_db.save_user_workspace()
               st.rerun()
 
   with right_ord:
@@ -188,35 +205,16 @@ def render_orders_page(guided: bool = True):
       else:
         st.info("No orders recorded yet. Log your first sale on the left.")
 
+
 def render_profit_page(guided: bool = True):
   init_ops_finance_state()
-  _header(
-      "💰 Money & Profit Centre",
-      "Real-time Profit & Loss metrics plus a unit pricing & margin simulator.",
-      guided,
-  )
+  ui_theme.page_header("💰 Money & Profit Centre", "Real-time Profit & Loss metrics plus a unit pricing & margin simulator.", guided)
 
-  active = [o for o in st.session_state.orders if o.get("status") != "Returned"]
-  rev = sum(o.get("revenue", 0.0) for o in active)
-  cogs = sum(o.get("cogs", 0.0) for o in active)
-  opex = sum(e.get("amount", 0.0) for e in st.session_state.expenses)
+  active = list(o for o in st.session_state.orders if o.get("status") != "Returned")
+  rev = sum(float(o.get("revenue", 0.0)) for o in active)
+  cogs = sum(float(o.get("cogs", 0.0)) for o in active)
+  opex = sum(float(e.get("amount", 0.0)) for e in st.session_state.expenses)
   net = rev - cogs - opex
   margin = (net / rev * 100) if rev > 0 else 0.0
 
   m1, m2, m3, m4 = st.columns(4)
-  m1.metric("Gross Revenue", f"${rev:,.2f}")
-  m2.metric("Product COGS", f"${cogs:,.2f}")
-  m3.metric("Operating Expenses", f"${opex:,.2f}")
-  m4.metric("Net Profit", f"${net:,.2f}", f"{margin:.1f}% margin")
-
-  st.write("")
-  with st.container(border=True):
-    st.markdown("#### 🧮 Unit Margin & Pricing Simulator")
-    c1, c2 = st.columns(2)
-    sell_p = c1.number_input("Target Retail Price ($)", 1.0, 9999.0, 29.99)
-    unit_c = c1.number_input("Landed Unit Cost ($)", 0.1, 9999.0, 6.50)
-    fee_p = c1.slider("Platform & Payment Fees (%)", 0.0, 40.0, 15.0)
-    ad_p = c1.slider("Target Ad Spend (%)", 0.0, 40.0, 10.0)
-
-    net_u = sell_p - unit_c - (sell_p * fee_p / 100) - (sell_p * ad_p / 100)
-    net_m = (net_u / sell_p * 100) if sell_p > 0 else 0.0
