@@ -42,14 +42,17 @@ def apply_theme(mode: str):
       }}
       *:focus, *:focus-visible {{ outline: none !important; box-shadow: none !important; }}
       header[data-testid="stHeader"] {{ background-color: transparent !important; }}
-      .block-container {{ padding-top: 2.2rem !important; padding-bottom: 2.5rem !important; max-width: 1280px !important; }}
+      .block-container {{ padding-top: 3.4rem !important; padding-bottom: 2.5rem !important; max-width: 1280px !important; }}
 
       .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {{ background-color: {bg} !important; color: {txt} !important; }}
       .stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3, .stApp h4,
-      [data-testid="stMarkdownContainer"] p, [data-testid="stWidgetLabel"] p {{ color: {txt} !important; }}
-      .stApp small, [data-testid="stCaptionContainer"] p {{ color: {sub} !important; }}
+      [data-testid="stMarkdownContainer"] p, [data-testid="stWidgetLabel"] p {{
+          color: {txt} !important;
+          background-color: transparent !important;
+      }}
+      .stApp small, [data-testid="stCaptionContainer"] p {{ color: {sub} !important; background-color: transparent !important; }}
 
-      /* Sidebar without text-selection highlight */
+      /* Sidebar */
       section[data-testid="stSidebar"] {{
           background-color: {card} !important;
           border-right: 1px solid {brd} !important;
@@ -74,9 +77,7 @@ def apply_theme(mode: str):
           font-weight: 700 !important;
       }}
 
-      /* Inputs, Selectboxes, Textareas & Dropdowns */
-      [data-testid="stTextInput"] div, [data-testid="stNumberInput"] div,
-      [data-testid="stSelectbox"] div, [data-testid="stTextArea"] div,
+      /* Target ONLY the actual input boxes & dropdown menus, never labels */
       [data-baseweb="input"], [data-baseweb="input"] > div,
       [data-baseweb="base-input"], [data-baseweb="select"] > div,
       [data-testid="stPopoverBody"], [data-testid="stPopoverBody"] > div,
@@ -85,7 +86,11 @@ def apply_theme(mode: str):
           color: {txt} !important;
           border-color: {brd} !important;
       }}
-      [data-baseweb="input"] > div, [data-baseweb="select"] > div, textarea {{ border: 1px solid {brd} !important; border-radius: 10px !important; }}
+      [data-baseweb="input"] > div, [data-baseweb="select"] > div, textarea {{
+          background-color: {inp} !important;
+          border: 1px solid {brd} !important;
+          border-radius: 10px !important;
+      }}
       input, textarea, [data-baseweb="select"] span {{
           background-color: transparent !important;
           color: {txt} !important;
